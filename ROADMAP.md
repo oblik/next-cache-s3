@@ -1,6 +1,6 @@
 # Roadmap
 
-Goal: a first npm release (`0.1.0`) that can replace an ISR `cacheHandler` in a production Next.js 16 app running several server instances.
+Goal: a stable release that can replace an ISR `cacheHandler` in a production Next.js 16 app running several server instances. `0.1.0` is on npm for the trial.
 
 This lists only what's left; commits show what's done. Milestones are ordered, and within a milestone, items are ordered by dependency. Each item is done when it has unit tests and `pnpm check` passes. Items are bullets with a bold name rather than numbers, so removing one doesn't renumber the rest: refer to them by name.
 
@@ -13,9 +13,8 @@ This lists only what's left; commits show what's done. Milestones are ordered, a
 - **Sticky handlers are experimental** and not needed for the first trial.
 - **Tests:** unit tests on in-memory storage plus e2e against `next start` on `FsStorage` until the trial. Hardening then tests the invariants under simulated faults and the storage contract against real S3, not emulators.
 
-## Release and trial
+## Trial
 
-- **Publish.** `pnpm publish` from `packages/next-cache-s3`.
 - **Trial in a real app.**
   - Enable `cacheComponents`, register `cacheHandlers`, remove `cacheHandler` and `cacheMaxMemorySize`
   - Move route caching to `use cache` + `cacheTag`, invalidate with `revalidateTag` / `updateTag`, and check that `revalidatePath` invalidates too
