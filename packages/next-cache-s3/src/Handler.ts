@@ -12,11 +12,16 @@ import { LRUCache } from './utils/LRUCache.js'
 import { replaceBuffers, reviveBuffers } from './utils/reviveBuffers.js'
 import { streamFromBuffer, streamToBuffer } from './utils/streams.js'
 
-type LRUCacheEntry = {
+/**
+ * An entry with its value buffered, so every `get` can hand out a new stream
+ * without keeping the one Next passed to `set`.
+ */
+type BufferedEntry = {
   entry: Omit<CacheEntry, 'value'>
   value: Buffer
-  size: number
 }
+
+type LRUCacheEntry = BufferedEntry & { size: number }
 
 export interface HandlerOptions {
   name: string
@@ -45,7 +50,7 @@ export class Handler implements CacheHandler {
         this.options.lruSize,
         // Like Next's built-in handler, which also keeps empty values from
         // having a size of 0.
-        // @see https://github.com/vercel/next.js/blob/v16.3.4/packages/next/src/server/lib/cache-handlers/default.ts
+        // @see https://github.com/vercel/next.js/blob/v16.4.6/packages/next/src/server/lib/cache-handlers/default.ts
         (v, key) => v.size + key.length,
         this.log ? (k: string) => this.log?.(`LRU: ${k} evicted`) : undefined
       )
@@ -92,7 +97,7 @@ export class Handler implements CacheHandler {
 
     // Next marks entries as deleted this way, since the handler interface has
     // no `delete`.
-    // @see https://github.com/vercel/next.js/blob/v16.3.4/packages/next/src/server/lib/cache-handlers/default.ts
+    // @see https://github.com/vercel/next.js/blob/v16.4.6/packages/next/src/server/lib/cache-handlers/default.ts
     if (entry.expire < 0) {
       this.log?.(`get(${filename}): marked as deleted`)
       return undefined
@@ -130,26 +135,23 @@ export class Handler implements CacheHandler {
   }
 
   /**
-   * Inspired by the example custom cache handler implementation by Next.
-   * @see https://github.com/vercel/next.js/blob/6ef6e29db5ec78704af1ea05a16b233bb7faac7c/packages/next/src/server/lib/cache-handlers/default.ts#L68
+   * Lets a `get` wait for a `set` of the same key in progress, as the handler
+   * contract requires. Holds the handler's own promise rather than Next's
+   * `pendingEntry`, which keeps the async context of the request that created
+   * it reachable. Resolves with `undefined` when `set` stores nothing.
+   * @see https://github.com/vercel/next.js/blob/v16.4.6/packages/next/src/server/lib/cache-handlers/default.ts
+   * @see https://github.com/vercel/next.js/blob/v16.4.6/packages/next/src/server/lib/cache-handlers/types.ts
    */
-  pendingSets = new Map<string, Promise<CacheEntry>>()
+  pendingSets = new Map<string, Promise<BufferedEntry | undefined>>()
 
   async findEntry(filename: string): Promise<CacheEntry | undefined> {
     const pendingPromise = this.pendingSets.get(filename)
     if (pendingPromise) {
-      // A failed render rejects the entry, which `set` doesn't store either.
-      const entry = await pendingPromise.catch(() => undefined)
-      if (!entry) return undefined
+      const buffered = await pendingPromise
+      if (!buffered) return undefined
 
-      // Not stored by `set`, so it's a miss like it would be after the set.
-      if (isDynamic(entry)) return undefined
-
-      this.log?.(`findEntry(${filename}): copying from pending stream`)
-      const [streamCopy, value] = entry.value.tee()
-      entry.value = streamCopy
-
-      return { ...entry, value }
+      this.log?.(`findEntry(${filename}): returned from pending set`)
+      return { ...buffered.entry, value: streamFromBuffer(buffered.value) }
     }
 
     if (this.lruCache) {
@@ -202,32 +204,36 @@ export class Handler implements CacheHandler {
   ): Promise<void> {
     const filename = this.keyToFilename(cacheKey)
 
-    this.pendingSets.set(filename, pendingEntry)
+    let resolvePending!: (entry: BufferedEntry | undefined) => void
+    const pendingPromise = new Promise<BufferedEntry | undefined>(
+      (resolve) => (resolvePending = resolve)
+    )
+    this.pendingSets.set(filename, pendingPromise)
 
     try {
-      let entry: CacheEntry
+      let metadata: Omit<CacheEntry, 'value'>
+      let value: Buffer
       try {
-        entry = await pendingEntry
+        const { value: stream, ...entry } = await pendingEntry
+        if (isDynamic(entry)) {
+          this.log?.(`set(${filename}): skipped dynamic entry`)
+          return
+        }
+
+        metadata = entry
+        // Buffered rather than kept, since a handler must not hold on to the
+        // stream after `set` resolves. Like Next's built-in handler.
+        value = await streamToBuffer(stream)
       } catch (error) {
-        // The render failed, which Next reports itself.
-        this.log?.(`set(${filename}): entry rejected`, error)
+        // The render failed, or its stream errored partway through, which Next
+        // reports itself. A partial value isn't worth storing.
+        this.log?.(`set(${filename}): entry failed`, error)
         return
       }
 
-      if (isDynamic(entry)) {
-        this.log?.(`set(${filename}): skipped dynamic entry`)
-        return
-      }
+      // Waiting readers don't need to wait for the storage write too.
+      resolvePending({ entry: metadata, value })
 
-      /**
-       * Like the Next.js implementation.
-       * @see https://github.com/vercel/next.js/blob/6ef6e29db5ec78704af1ea05a16b233bb7faac7c/packages/next/src/server/lib/cache-handlers/default.ts#L177
-       */
-      const { value: originalStream, ...metadata } = entry
-      const [streamCopy, valueStream] = originalStream.tee()
-      entry.value = streamCopy
-
-      const value = await streamToBuffer(valueStream)
       const storedValue = { ...metadata, value }
 
       if (this.lruCache) {
@@ -248,11 +254,19 @@ export class Handler implements CacheHandler {
     } catch (error) {
       // A failed write only costs a regeneration later. Next's built-in handler
       // swallows errors in `set` too.
-      // @see https://github.com/vercel/next.js/blob/v16.3.4/packages/next/src/server/lib/cache-handlers/default.ts
+      // @see https://github.com/vercel/next.js/blob/v16.4.6/packages/next/src/server/lib/cache-handlers/default.ts
       logError(`failed to write ${filename}`, error)
     } finally {
-      this.pendingSets.delete(filename)
-      this.log?.(`set(${filename}): deleted pending promise`)
+      // No-op if already resolved with the entry.
+      resolvePending(undefined)
+      // A later `set` of the same key may have replaced it. Next's built-in
+      // handler deletes unconditionally, so a `get` made while the later `set`
+      // is pending doesn't wait for it there.
+      // @see https://github.com/vercel/next.js/blob/v16.4.6/packages/next/src/server/lib/cache-handlers/default.ts
+      if (this.pendingSets.get(filename) === pendingPromise) {
+        this.pendingSets.delete(filename)
+        this.log?.(`set(${filename}): deleted pending promise`)
+      }
     }
   }
 
@@ -263,7 +277,7 @@ export class Handler implements CacheHandler {
    * only mean "expired" and not "stale", only `expiresAt` is returned, as in
    * Next's built-in handler. That's enough, because `revalidatePath` sets
    * `expiresAt` and never `stalesAt`.
-   * @see https://github.com/vercel/next.js/blob/v16.3.4/packages/next/src/server/lib/cache-handlers/default.ts
+   * @see https://github.com/vercel/next.js/blob/v16.4.6/packages/next/src/server/lib/cache-handlers/default.ts
    */
   async getExpiration(tags: string[]): Promise<Timestamp> {
     const now = Date.now()
@@ -370,8 +384,8 @@ function logError(message: string, error: unknown) {
 /**
  * `cacheLife({ expire: 0 })`: the `use cache` wrapper regenerates these on every
  * read instead of serving the stored copy, so storing them is a wasted write.
- * @see https://github.com/vercel/next.js/blob/v16.3.4/packages/next/src/server/lib/cache-handlers/default.ts
+ * @see https://github.com/vercel/next.js/blob/v16.4.6/packages/next/src/server/lib/cache-handlers/default.ts
  */
-function isDynamic(entry: CacheEntry) {
+function isDynamic(entry: Pick<CacheEntry, 'expire'>) {
   return entry.expire === 0
 }

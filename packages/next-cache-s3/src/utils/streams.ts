@@ -1,6 +1,6 @@
 // Vendored to avoid runtime imports from `next/dist/...`. Equivalent to the
 // helpers of the same name in Next.
-// @see https://github.com/vercel/next.js/blob/v16.3.4/packages/next/src/server/stream-utils/node-web-streams-helper.ts
+// @see https://github.com/vercel/next.js/blob/v16.4.6/packages/next/src/server/stream-utils/node-web-streams-helper.ts
 
 export async function streamToBuffer(
   stream: ReadableStream<Uint8Array>

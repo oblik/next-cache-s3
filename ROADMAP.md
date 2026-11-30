@@ -15,7 +15,6 @@ This lists only what's left; commits show what's done. Milestones are ordered, a
 
 ## Tests
 
-- **`Handler` unit tests.** A stream that errors partway through `set`.
 - **`TagsManager` unit tests.** Fresh / stale / expired manifest paths.
 - **E2E.** Build `examples/basic`, run `next start` on `FsStorage`, assert over HTTP: cached render, `revalidateTag` (stale-while-revalidate), `updateTag` (immediate), `revalidatePath`. Separate `pnpm check:e2e`, since it needs a build.
 

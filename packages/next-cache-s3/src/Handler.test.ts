@@ -10,7 +10,7 @@ const DAY = 24 * 60 * 60 * SECOND
 
 // The `expire` of the `default` cacheLife profile. Next means it as "never",
 // but it's finite, so it survives the JSON round trip through storage.
-// @see https://github.com/vercel/next.js/blob/v16.3.4/packages/next/src/lib/constants.ts
+// @see https://github.com/vercel/next.js/blob/v16.4.6/packages/next/src/lib/constants.ts
 const INFINITE_CACHE = 0xfffffffe
 
 type EntryOverrides = Partial<Omit<CacheEntry, 'value'>> & { value?: string }
@@ -145,7 +145,7 @@ describe('time-based expiry', () => {
 // `cacheLife({ expire: 0 })` makes an entry dynamic: in production the wrapper
 // regenerates it on every read and never serves the stored copy, so storing it
 // would only cost a write. Next's built-in handler skips them too.
-// @see https://github.com/vercel/next.js/blob/v16.3.4/packages/next/src/server/lib/cache-handlers/default.ts
+// @see https://github.com/vercel/next.js/blob/v16.4.6/packages/next/src/server/lib/cache-handlers/default.ts
 describe('dynamic entries (expire: 0)', () => {
   it('are not stored', async () => {
     const { storage, handler } = setup()
@@ -166,6 +166,71 @@ describe('dynamic entries (expire: 0)', () => {
     await setting
 
     expect(await getting).toBeUndefined()
+  })
+})
+
+// Next 16.4's handler contract: a handler must return a new stream from every
+// `get`, and must keep neither the stream nor `pendingEntry` after `set`
+// resolves, since both keep the request's async context reachable.
+// @see https://github.com/vercel/next.js/blob/v16.4.6/packages/next/src/server/lib/cache-handlers/types.ts
+describe('pending sets', () => {
+  function deferred<T>() {
+    let resolve!: (value: T) => void
+    const promise = new Promise<T>((r) => (resolve = r))
+    return { promise, resolve }
+  }
+
+  it('gives every get waiting on a set its own stream', async () => {
+    const { handler } = setup({ lruSize: 0 })
+    const pending = deferred<CacheEntry>()
+    const setting = handler.set('key', pending.promise)
+    const gets = [read(handler), read(handler), read(handler)]
+
+    pending.resolve(cacheEntry())
+    await setting
+
+    for (const get of await Promise.all(gets)) {
+      expect(get).toMatchObject({ value: 'value' })
+    }
+  })
+
+  // Rather than leaving a `tee()` branch on the entry to read from later.
+  it('drains the stream before set resolves', async () => {
+    const { handler } = setup()
+    const entry = cacheEntry()
+    await handler.set('key', Promise.resolve(entry))
+
+    expect(await streamToBuffer(entry.value)).toHaveLength(0)
+    expect(await read(handler)).toMatchObject({ value: 'value' })
+  })
+
+  it('serves a waiting get without waiting for the storage write', async () => {
+    const { storage, handler } = setup({ lruSize: 0 })
+    const write = deferred<{ etag: string }>()
+    storage.put.mockReturnValueOnce(write.promise)
+    const setting = handler.set('key', Promise.resolve(cacheEntry()))
+
+    expect(await read(handler)).toMatchObject({ value: 'value' })
+    expect(storage.get).not.toHaveBeenCalled()
+
+    write.resolve({ etag: '"etag"' })
+    await setting
+  })
+
+  it('keeps a later set of the same key pending when an earlier one ends', async () => {
+    const { handler } = setup({ lruSize: 0 })
+    const first = deferred<CacheEntry>()
+    const second = deferred<CacheEntry>()
+    const settingFirst = handler.set('key', first.promise)
+    const settingSecond = handler.set('key', second.promise)
+
+    first.resolve(cacheEntry({ value: 'first' }))
+    await settingFirst
+    const getting = read(handler)
+    second.resolve(cacheEntry({ value: 'second' }))
+    await settingSecond
+
+    expect(await getting).toMatchObject({ value: 'second' })
   })
 })
 
@@ -409,6 +474,26 @@ describe('failing open', () => {
 
     await expect(setting).resolves.toBeUndefined()
     await expect(getting).resolves.toBeUndefined()
+  })
+
+  it('stores nothing when the stream errors partway through', async () => {
+    const { storage, handler } = setup()
+    const value = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(Buffer.from('partial'))
+        controller.error(new Error('render failed'))
+      },
+    })
+    const setting = handler.set(
+      'key',
+      Promise.resolve({ ...cacheEntry(), value })
+    )
+    const getting = handler.get('key')
+
+    await expect(setting).resolves.toBeUndefined()
+    await expect(getting).resolves.toBeUndefined()
+    expect(storage.put).not.toHaveBeenCalled()
+    expect(await handler.get('key')).toBeUndefined()
   })
 
   it('keeps the last manifest when a refresh fails', async () => {

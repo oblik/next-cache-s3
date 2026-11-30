@@ -275,7 +275,7 @@ export class TagsManager {
 
 /**
  * Mirrors `updateTags` of Next's built-in handler.
- * @see https://github.com/vercel/next.js/blob/v16.3.4/packages/next/src/server/lib/cache-handlers/default.ts
+ * @see https://github.com/vercel/next.js/blob/v16.4.6/packages/next/src/server/lib/cache-handlers/default.ts
  */
 function applyUpdate(manifest: TagsManifest, update: TagsUpdate) {
   for (const tag of update.tags) {

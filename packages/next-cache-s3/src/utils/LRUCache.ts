@@ -3,7 +3,7 @@
  * `next/dist/...`, whose internals can change in any release. Next's own
  * `LRUCache` (`next/dist/server/lib/lru-cache`) has the same API and is a
  * drop-in alternative.
- * @see https://github.com/vercel/next.js/blob/v16.3.4/packages/next/src/server/lib/lru-cache.ts
+ * @see https://github.com/vercel/next.js/blob/v16.4.6/packages/next/src/server/lib/lru-cache.ts
  */
 export class LRUCache<T> {
   // A `Map` iterates in insertion order, so re-inserting a key on access makes
