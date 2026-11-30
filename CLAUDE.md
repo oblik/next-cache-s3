@@ -22,6 +22,7 @@ pnpm workspace:
   - `src/S3Storage.ts`, `src/FsStorage.ts` — `HandlerStorage` backends; the filesystem one mimics S3 semantics
   - Relative imports need a `.js` extension (`module: nodenext`)
 - `examples/basic` — demo Next.js app for trying the handler by hand, depending on the library via `workspace:*`
+  - `app/e2e/*` — routes only the e2e tests use
   - `cache-handlers/*.mjs` — the handler entry files that `next.config.ts` points to, importing `next-cache-s3`
   - The library resolves to `packages/next-cache-s3/dist`, which is gitignored and built with `pnpm build:lib` (also on install and before `pnpm build`)
   - Next doesn't compile handlers, so rebuild after changing `src` or the app keeps running old code
@@ -32,6 +33,7 @@ All from the repo root:
 
 - `pnpm check` — typecheck, lint, unit tests, format check. Run it before calling anything done.
 - `pnpm test` runs once; `pnpm test:watch` watches
+- `pnpm check:e2e` — builds `examples/basic` and runs `examples/basic/e2e` against `next start` on `FsStorage`. Not part of `pnpm check`; run it after changing handler behavior.
 - `pnpm build && pnpm start` — builds and runs `examples/basic`; the only way to exercise caching for real, since `next dev` behaves differently
 - `NEXT_CACHE_S3_DEBUG=true` (see `examples/basic/.env.example`) turns on handler logs and artificial storage latency
 

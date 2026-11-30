@@ -12,7 +12,8 @@
     "test:watch": "pnpm --filter next-cache-s3 test:watch",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm format:check"
+    "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm format:check",
+    "check:e2e": "pnpm build && pnpm --filter example-basic test:e2e"
   },
   "devDependencies": {
     "@types/node": "25.3.0",

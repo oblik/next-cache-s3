@@ -13,11 +13,6 @@ This lists only what's left; commits show what's done. Milestones are ordered, a
 - **Sticky handlers are experimental** and not needed for the first trial.
 - **Tests:** unit tests on in-memory storage plus e2e against `next start` on `FsStorage` until the trial. Hardening then tests the invariants under simulated faults and the storage contract against real S3, not emulators.
 
-## Tests
-
-- **`TagsManager` unit tests.** Fresh / stale / expired manifest paths.
-- **E2E.** Build `examples/basic`, run `next start` on `FsStorage`, assert over HTTP: cached render, `revalidateTag` (stale-while-revalidate), `updateTag` (immediate), `revalidatePath`. Separate `pnpm check:e2e`, since it needs a build.
-
 ## Release and trial
 
 - **Publish.** `pnpm publish` from `packages/next-cache-s3`.

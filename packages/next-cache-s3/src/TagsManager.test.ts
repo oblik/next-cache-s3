@@ -121,6 +121,63 @@ describe('concurrent writes', () => {
 })
 
 describe('reads', () => {
+  const { staleMs } = defaultTagsManagerOptions
+
+  /** `b` writes `tag` while `a` holds the manifest it read before. */
+  async function updatedElsewhere(tag: string) {
+    const [a, b] = instances(2)
+    await a.manager.getTags()
+    b.manager.updateTags([tag])
+    await vi.runAllTimersAsync()
+    return a
+  }
+
+  it('returns a fresh manifest without reading', async () => {
+    const a = await updatedElsewhere('x')
+    vi.advanceTimersByTime(staleMs - 1)
+
+    await expect(a.manager.getTags()).resolves.toEqual({})
+    expect(a.storage.get).toHaveBeenCalledOnce()
+  })
+
+  it('returns a stale manifest and reads in the background', async () => {
+    const a = await updatedElsewhere('x')
+    vi.advanceTimersByTime(staleMs)
+
+    await expect(a.manager.getTags()).resolves.toEqual({})
+    expect(a.storage.get).toHaveBeenCalledTimes(2)
+    await vi.runAllTimersAsync()
+    await expect(a.manager.getTags()).resolves.toHaveProperty('x')
+  })
+
+  it('reads once for concurrent calls on a stale manifest', async () => {
+    const a = await updatedElsewhere('x')
+    vi.advanceTimersByTime(staleMs)
+
+    await Promise.all([a.manager.getTags(), a.manager.getTags()])
+    expect(a.storage.get).toHaveBeenCalledTimes(2)
+  })
+
+  it('waits for the read of an expired manifest', async () => {
+    const a = await updatedElsewhere('x')
+    vi.advanceTimersByTime(expireMs)
+
+    await expect(a.manager.getTags()).resolves.toHaveProperty('x')
+    expect(a.storage.get).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps serving a stale manifest after a failed background read', async () => {
+    const a = await updatedElsewhere('x')
+    vi.advanceTimersByTime(staleMs)
+    a.storage.get.mockRejectedValueOnce(new Error('network'))
+
+    await expect(a.manager.getTags()).resolves.toEqual({})
+    await vi.runAllTimersAsync()
+    await expect(a.manager.getTags()).resolves.toEqual({})
+    await vi.runAllTimersAsync()
+    await expect(a.manager.getTags()).resolves.toHaveProperty('x')
+  })
+
   it('reads again after a failed read', async () => {
     const [a] = instances(1)
     a.storage.get.mockRejectedValueOnce(new Error('network'))
