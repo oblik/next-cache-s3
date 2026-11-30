@@ -1,8 +1,28 @@
 {
   "name": "next-cache-s3",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Next.js `use cache` handler backed by S3",
+  "keywords": [
+    "next",
+    "nextjs",
+    "use cache",
+    "cacheComponents",
+    "cacheHandlers",
+    "cache handler",
+    "s3",
+    "aws"
+  ],
+  "homepage": "https://github.com/oblik/next-cache-s3/tree/main/packages/next-cache-s3#readme",
+  "bugs": {
+    "url": "https://github.com/oblik/next-cache-s3/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/oblik/next-cache-s3.git",
+    "directory": "packages/next-cache-s3"
+  },
   "license": "MIT",
+  "author": "Oblik Studio",
   "type": "module",
   "exports": {
     ".": {

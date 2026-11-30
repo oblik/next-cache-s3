@@ -1,0 +1,87 @@
+# next-cache-s3
+
+A [`cacheHandlers`](https://nextjs.org/docs/app/api-reference/config/next-config-js/cacheHandlers) implementation for Next.js 16 [`use cache`](https://nextjs.org/docs/app/api-reference/directives/use-cache), backed by S3. Built for apps that run several server instances against one shared bucket.
+
+- In-memory LRU in front of S3
+- `revalidateTag`, `updateTag` and `revalidatePath` apply across instances through a shared tags manifest, written with S3 conditional writes
+- Storage errors are cache misses, never failed requests
+- A filesystem backend with the same semantics, for local use
+
+Only the `use cache` handler API is supported, not the ISR `cacheHandler`.
+
+## Install
+
+```sh
+npm install next-cache-s3 @aws-sdk/client-s3
+```
+
+Requires Next.js 16 and `@aws-sdk/client-s3` 3.700.0 or later, since older versions silently drop conditional writes.
+
+## Usage
+
+Next loads cache handlers as plain JS files, so create one per handler, plus a module with the storage that they all share:
+
+```js
+// cache-handlers/storage.mjs
+import { FsStorage, S3Storage } from 'next-cache-s3'
+
+export const storage = process.env.CACHE_BUCKET
+  ? new S3Storage({ bucket: process.env.CACHE_BUCKET, region: 'eu-west-1' })
+  : new FsStorage({ dir: '.next/cache/handler' })
+```
+
+```js
+// cache-handlers/default.mjs
+import { createHandler } from 'next-cache-s3'
+import { storage } from './storage.mjs'
+
+export default createHandler({ name: 'default', storage })
+```
+
+```ts
+// next.config.ts
+const nextConfig = {
+  cacheComponents: true,
+  cacheHandlers: {
+    default: require.resolve('./cache-handlers/default.mjs'),
+  },
+}
+```
+
+Handlers sharing a storage instance also share one tags manifest in memory, so create the storage once rather than in each handler file.
+
+## Options
+
+`createHandler(options)`:
+
+| Option     | Default          | Description                                                                         |
+| ---------- | ---------------- | ----------------------------------------------------------------------------------- |
+| `name`     |                  | Namespaces the handler's entries. Use its `cacheHandlers` key.                      |
+| `storage`  |                  | `S3Storage`, `FsStorage` or your own `HandlerStorage`.                              |
+| `buildId`  | `.next/BUILD_ID` | Set it when the build output isn't in `.next`.                                      |
+| `lruSize`  | 50 MB            | In-memory LRU size in bytes. `0` disables it.                                       |
+| `compress` | `false`          | Brotli-compresses entries in storage.                                               |
+| `base64`   | `false`          | Stores Buffers as base64 instead of number arrays.                                  |
+| `tags`     | see below        | Tags manifest timings, applied by the first handler created for a storage instance. |
+| `sticky`   | `false`          | Experimental. Keeps entries across builds, but keys still differ between machines.  |
+
+`tags`:
+
+| Option        | Default | Description                                                                                 |
+| ------------- | ------- | ------------------------------------------------------------------------------------------- |
+| `staleMs`     | 500     | How long the manifest is used before it's refreshed in the background.                      |
+| `expireMs`    | 1000    | How long the manifest is used at all, before a refresh blocks.                              |
+| `retentionMs` | 30 days | How long expired tags are kept. Entries older than this are a miss, so it caps `cacheLife`. |
+
+`new S3Storage({ bucket, region?, prefix?, client? })`: `prefix` lets several apps share a bucket, and `client` takes a preconfigured `S3Client`, e.g. for an S3-compatible endpoint that supports conditional writes.
+
+Set `NEXT_CACHE_S3_DEBUG=true` to log handler activity.
+
+## S3 setup
+
+- Permissions: `s3:GetObject` and `s3:PutObject` on the objects, and `s3:ListBucket` on the bucket, so that a missing object is a 404 rather than a 403.
+- Entries are stored under `build/<build ID>/` and never deleted, so add a lifecycle rule that expires that prefix after a while.
+
+## License
+
+MIT

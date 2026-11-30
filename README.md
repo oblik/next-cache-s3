@@ -4,7 +4,7 @@ A [`cacheHandlers`](https://nextjs.org/docs/app/api-reference/config/next-config
 
 ## Setup
 
-The library is in [`packages/next-cache-s3`](packages/next-cache-s3) and a demo app in [`examples/basic`](examples/basic).
+The library is in [`packages/next-cache-s3`](packages/next-cache-s3) (see [its README](packages/next-cache-s3/README.md) for usage) and a demo app in [`examples/basic`](examples/basic).
 
 1. `pnpm install`
 2. Copy `examples/basic/.env.example` to `examples/basic/.env`
