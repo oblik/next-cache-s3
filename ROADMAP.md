@@ -4,7 +4,6 @@
 
 ## Next
 
-- **Release 0.2.0** with memory-only handlers (`persist: false`) and rechecking storage for invalidated LRU entries (`recheck`).
 - **CI.** GitHub Actions running `pnpm check` on every push and PR, and `pnpm check:e2e` on `main`.
 
 ## Later
