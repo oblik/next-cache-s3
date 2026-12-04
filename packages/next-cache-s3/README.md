@@ -54,16 +54,18 @@ Handlers sharing a storage instance also share one tags manifest in memory, so c
 
 `createHandler(options)`:
 
-| Option     | Default          | Description                                                                         |
-| ---------- | ---------------- | ----------------------------------------------------------------------------------- |
-| `name`     |                  | Namespaces the handler's entries. Use its `cacheHandlers` key.                      |
-| `storage`  |                  | `S3Storage`, `FsStorage` or your own `HandlerStorage`.                              |
-| `buildId`  | `.next/BUILD_ID` | Set it when the build output isn't in `.next`.                                      |
-| `lruSize`  | 50 MB            | In-memory LRU size in bytes. `0` disables it.                                       |
-| `compress` | `false`          | Brotli-compresses entries in storage.                                               |
-| `base64`   | `false`          | Stores Buffers as base64 instead of number arrays.                                  |
-| `tags`     | see below        | Tags manifest timings, applied by the first handler created for a storage instance. |
-| `sticky`   | `false`          | Experimental. Keeps entries across builds, but keys still differ between machines.  |
+| Option     | Default          | Description                                                                                                                                      |
+| ---------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `name`     |                  | Namespaces the handler's entries. Use its `cacheHandlers` key.                                                                                   |
+| `storage`  |                  | `S3Storage`, `FsStorage` or your own `HandlerStorage`.                                                                                           |
+| `buildId`  | `.next/BUILD_ID` | Set it when the build output isn't in `.next`.                                                                                                   |
+| `lruSize`  | 50 MB            | In-memory LRU size in bytes. `0` disables it.                                                                                                    |
+| `persist`  | `true`           | `false` keeps entries in the LRU only. See [Memory-only handlers](#memory-only-handlers).                                                        |
+| `recheck`  | `true`           | Reads an entry from storage when its LRU copy is no longer valid, before rendering it again, since another instance may have stored a fresh one. |
+| `compress` | `false`          | Brotli-compresses entries in storage.                                                                                                            |
+| `base64`   | `false`          | Stores Buffers as base64 instead of number arrays.                                                                                               |
+| `tags`     | see below        | Tags manifest timings, applied by the first handler created for a storage instance.                                                              |
+| `sticky`   | `false`          | Experimental. Keeps entries across builds, but keys still differ between machines.                                                               |
 
 `tags`:
 
@@ -76,6 +78,17 @@ Handlers sharing a storage instance also share one tags manifest in memory, so c
 `new S3Storage({ bucket, region?, prefix?, client? })`: `prefix` lets several apps share a bucket, and `client` takes a preconfigured `S3Client`, e.g. for an S3-compatible endpoint that supports conditional writes.
 
 Set `NEXT_CACHE_S3_DEBUG=true` to log handler activity.
+
+### Memory-only handlers
+
+For cheap loaders that aren't worth a storage round trip, register a second handler with `persist: false`. Its entries never leave the LRU, but `revalidateTag` from any instance still applies to them. It needs an `lruSize`.
+
+```js
+// cache-handlers/memory.mjs
+export default createHandler({ name: 'memory', storage, persist: false })
+```
+
+Then add it to `cacheHandlers` as `memory` and use it with `'use cache: memory'`.
 
 ## S3 setup
 

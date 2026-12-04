@@ -100,20 +100,13 @@ export class TagsManager {
 
     const now = Date.now()
 
-    // Manifest is fresh; directly return it.
-    if (now < this.loadedAt + this.options.staleMs) {
-      this.log?.('returning fresh manifest')
-      return this.manifest
-    }
+    if (now < this.loadedAt + this.options.staleMs) return this.manifest
 
-    // Manifest is stale; load it **in the background**.
     if (now < this.loadedAt + this.options.expireMs) {
-      this.log?.('revalidating stale manifest')
       this.load().catch((error) => this.log?.('background read failed', error))
       return this.manifest
     }
 
-    // Manifest is expired.
     await this.load()
     return this.manifest
   }
@@ -135,7 +128,6 @@ export class TagsManager {
     return this.readPromise
   }
 
-  /** @todo Add Brotli compression here as well? */
   protected async read() {
     this.log?.('fetching manifest')
     const object = await this.storage.get(MANIFEST_KEY)
@@ -146,8 +138,8 @@ export class TagsManager {
     }
     this.rebuild()
 
-    // Either a previous write failed, or tags need evicting.
-    if (!this.writePromise && this.needsWrite()) this.scheduleWrite()
+    // A previous write failed.
+    if (this.pending.length && !this.writePromise) this.scheduleWrite()
   }
 
   protected rebuild() {
@@ -174,28 +166,12 @@ export class TagsManager {
     return manifest
   }
 
-  protected needsWrite() {
-    return (
-      this.pending.length > 0 ||
-      !isSameManifest(this.manifest, this.stored?.manifest ?? {})
-    )
-  }
-
   /**
-   * Prevents performing unnecessary updates by scheduling a single update at
-   * the end of the call stack. Otherwise, if you have multiple cache handlers
-   * registered, each one will try to update the tags manifest immediately,
-   * resulting in one update per handler.
+   * Next calls `updateTags` on every handler, so this makes it one write
+   * rather than one per handler.
    */
   protected scheduleWrite() {
-    if (this.scheduledTimer) {
-      this.log?.('cancelling scheduled update')
-      clearTimeout(this.scheduledTimer)
-    }
-
-    this.log?.('scheduling update')
-
-    this.scheduledTimer = setTimeout(() => {
+    this.scheduledTimer ??= setTimeout(() => {
       this.scheduledTimer = undefined
       this.write()
     }, 0)
@@ -232,15 +208,8 @@ export class TagsManager {
       if (stored === undefined) throw new Error('manifest could not be read')
 
       const written = this.pending.length
+      if (!written) return
       const manifest = this.build(stored?.manifest)
-
-      // Another instance already wrote the same, e.g. evicted the same tags.
-      if (isSameManifest(manifest, stored?.manifest ?? {})) {
-        this.log?.('manifest unchanged, skipping write')
-        this.pending.splice(0, written)
-        this.rebuild()
-        return
-      }
 
       this.log?.('writing manifest')
       const body = Buffer.from(JSON.stringify(manifest), 'utf-8')
@@ -256,8 +225,6 @@ export class TagsManager {
         // Updates made during the write stay pending for the next one.
         this.pending.splice(0, written)
         this.rebuild()
-        // Tags may have become due for eviction while the write was in flight.
-        if (this.needsWrite()) this.writeAgain = true
         return
       }
 
@@ -293,18 +260,6 @@ function applyUpdate(manifest: TagsManifest, update: TagsUpdate) {
 
     manifest[tag] = newEntry
   }
-}
-
-function isSameManifest(a: TagsManifest, b: TagsManifest) {
-  const keys = Object.keys(a)
-  if (keys.length !== Object.keys(b).length) return false
-
-  return keys.every(
-    (tag) =>
-      b[tag] &&
-      a[tag].stalesAt === b[tag].stalesAt &&
-      a[tag].expiresAt === b[tag].expiresAt
-  )
 }
 
 function sleep(ms: number) {

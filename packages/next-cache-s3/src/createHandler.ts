@@ -23,8 +23,22 @@ export interface CreateHandlerOptions {
    * `distDir`.
    */
   buildId?: string
-  /** In-memory LRU size in bytes, in front of storage. `0` disables it. */
+  /**
+   * In-memory LRU size in bytes, in front of storage. `0` disables it, which
+   * isn't allowed with `persist: false`.
+   */
   lruSize?: number
+  /**
+   * `false` keeps entries only in the LRU, for cheap loaders not worth a
+   * storage round trip. Tags are still shared through `storage`, so
+   * `revalidateTag` still reaches every instance.
+   */
+  persist?: boolean
+  /**
+   * Reads an entry from storage when its LRU copy is no longer valid, since
+   * another instance may have stored a fresh one in the meantime.
+   */
+  recheck?: boolean
   /**
    * Keeps entries across builds by leaving the build ID out of storage keys.
    * @experimental Keys still differ between build machines.
@@ -49,7 +63,11 @@ const DEFAULT_LRU_SIZE = 50 * 1024 * 1024
 const tagsManagers = new WeakMap<HandlerStorage, TagsManager>()
 
 export function createHandler(options: CreateHandlerOptions): Handler {
-  const { storage } = options
+  const { storage, persist = true, lruSize = DEFAULT_LRU_SIZE } = options
+
+  if (!persist && !lruSize) {
+    throw new Error('next-cache-s3: `persist: false` needs an `lruSize`')
+  }
 
   let tagsManager = tagsManagers.get(storage)
   if (!tagsManager) {
@@ -62,10 +80,12 @@ export function createHandler(options: CreateHandlerOptions): Handler {
 
   return new Handler(options.buildId ?? readBuildId(), storage, tagsManager, {
     name: options.name,
-    lruSize: options.lruSize ?? DEFAULT_LRU_SIZE,
+    lruSize,
     sticky: options.sticky ?? false,
     compress: options.compress ?? false,
     base64: options.base64 ?? false,
+    persist,
+    recheck: options.recheck ?? true,
   })
 }
 

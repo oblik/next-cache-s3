@@ -24,6 +24,7 @@ export default createHandler({ name: 'default', storage })
 ## Features
 
 - LRU cache in addition to S3, to reduce network overhead
+- Memory-only handlers that still honor the shared tags
 - Tags manifest syncing with LRU and stale-while-revalidate
 - Sticky handlers (for caching across builds)
 - Optimizations:

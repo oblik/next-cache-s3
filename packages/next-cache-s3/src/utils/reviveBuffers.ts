@@ -23,7 +23,7 @@ export function replaceBuffers(
  * Turns `JSON.parse`d Buffer placeholders back into Buffers, in place. Handles
  * both the base64 string form written by {@link replaceBuffers} and Node's
  * default number array form, so entries written with either setting of
- * `CACHE_BASE64` stay readable.
+ * `base64` stay readable.
  */
 export function reviveBuffers<T>(obj: T): T {
   if (!obj || typeof obj !== 'object') return obj

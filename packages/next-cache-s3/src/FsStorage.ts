@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
-import { dirname, join, resolve, sep } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import type {
   HandlerStorage,
   StorageObject,
@@ -29,20 +29,8 @@ export class FsStorage implements HandlerStorage {
     this.root = resolve(options.dir)
   }
 
-  /**
-   * Resolves key segments to an absolute path, refusing anything that would
-   * escape the storage root (e.g. via `..`).
-   */
-  pathFor(segments: string[]): string {
-    const result = join(this.root, ...segments)
-    if (result !== this.root && !result.startsWith(this.root + sep)) {
-      throw new Error(`Key escapes storage root: ${segments.join('/')}`)
-    }
-    return result
-  }
-
   async get(key: string): Promise<StorageObject | null> {
-    const path = this.pathFor(key.split('/'))
+    const path = join(this.root, key)
     this.log?.(`reading ${path}`)
     await delay?.(150, 50, this.log)
     return readObject(path)
@@ -58,7 +46,7 @@ export class FsStorage implements HandlerStorage {
     body: Buffer,
     options?: StoragePutOptions
   ): Promise<{ etag: string } | 'precondition-failed'> {
-    const filepath = this.pathFor(key.split('/'))
+    const filepath = join(this.root, key)
 
     if (options?.ifMatch || options?.ifNoneMatch) {
       const current = await readObject(filepath)

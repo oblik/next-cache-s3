@@ -1,14 +1,35 @@
 # next-cache-s3
 
 A [`cacheHandlers`](https://nextjs.org/docs/app/api-reference/config/next-config-js/cacheHandlers) implementation for Next.js 16 `cacheComponents` / `use cache`, backed by S3 (filesystem locally).
-Meant to be published to npm as a project-agnostic package. It has to support dynamically rendered sites that run several server instances against one shared bucket.
+
+This repo is developed entirely by agents, so what you write here will be read and maintained by other agents. Write for a capable reader: they don't need obvious things spelled out, guarded against or tested.
+
 What's left to build, in order, is in [ROADMAP.md](ROADMAP.md). Check it before starting work and update it when the plan changes. It reflects only the current state: remove an item once it's done instead of marking it, since commits show what's done. Items are referenced by their bold name, not by number.
 
-## Scope
+## Goals
 
-- Only the `use cache` handler API (`CacheHandler` in `next/dist/server/lib/cache-handlers/types`)
-- No ISR / singular `cacheHandler` support, on purpose. Don't add it.
-- Must be safe with several server instances sharing one bucket
+Every change should serve these.
+
+- **Freshness first.** Apps cache most things for a long time and rely on revalidating tags for edits. After a revalidation, every instance serves new data as soon as the shared tags manifest propagates (about 0.5–1 s). Stale data is served only when the app asks for it. Several instances regenerating the same entry is cheap, so don't coordinate them at the cost of freshness.
+- **Correct across instances.** Sites run several server instances against one bucket, and revalidation reaches every instance through the shared manifest.
+- **Fail open.** A storage or parsing error is a cache miss, never a failed request.
+- **Cheap hits.** An in-memory LRU sits in front of storage, and memory-only handlers serve cheap loaders while still honoring the shared tags.
+- **Focused.** Only the `use cache` handler API, not the ISR `cacheHandler`. No bloat, overengineering or micro-optimizing worthless edge cases.
+
+## Testing
+
+- Test only:
+  - a few main paths, as a smoke test that catches anything badly broken;
+  - edge cases that aren't obvious from the code _and_ would be disastrous if mishandled.
+- Never test small invariants that are obvious from the source, or tiny edge cases.
+- Delete tests that don't meet this bar, and merge tests where one can cover several paths.
+- Unit tests run against an in-memory `HandlerStorage` with fake timers. E2E tests catch behavior changes in newer Next versions.
+
+## Design
+
+- **One tags manifest** (`tags-manifest.json`), not per-tag objects: one fetch, one in-memory copy. Concurrent writers use conditional writes and replay local updates on a conflict.
+- **Explicit configuration.** The consumer writes the handler file and passes storage and options. The package reads no env vars except the debug flag.
+- **Sticky handlers are experimental.**
 
 ## Layout
 
@@ -17,7 +38,7 @@ pnpm workspace:
 - `packages/next-cache-s3` — the library, published to npm as ESM with type declarations
   - `src/index.ts` — the public API; anything not exported there is internal
   - `src/Handler.ts` — the `CacheHandler` implementation: LRU in front of storage, tag checks
-  - `src/TagsManager.ts` — the single shared tags manifest (`tags-manifest.json`), cached with stale-while-revalidate
+  - `src/TagsManager.ts` — the shared tags manifest, cached with stale-while-revalidate
   - `src/createHandler.ts` — resolves options and the build ID; handlers sharing a storage instance share one `TagsManager`
   - `src/S3Storage.ts`, `src/FsStorage.ts` — `HandlerStorage` backends; the filesystem one mimics S3 semantics
   - Relative imports need a `.js` extension (`module: nodenext`)
@@ -36,12 +57,3 @@ All from the repo root:
 - `pnpm check:e2e` — builds `examples/basic` and runs `examples/basic/e2e` against `next start` on `FsStorage`. Not part of `pnpm check`; run it after changing handler behavior.
 - `pnpm build && pnpm start` — builds and runs `examples/basic`; the only way to exercise caching for real, since `next dev` behaves differently
 - `NEXT_CACHE_S3_DEBUG=true` (see `examples/basic/.env.example`) turns on handler logs and artificial storage latency
-
-## Conventions
-
-- Prettier: single quotes, no semicolons, `es5` trailing commas. A hook formats files after each edit.
-- Comments explain _why_, never _how_
-- Handler behavior should follow Next's built-in handler (`node_modules/next/dist/server/lib/cache-handlers/default.js`). Read the installed Next source instead of relying on memory, since this API changes between releases. Link the upstream code in a comment when mirroring it.
-- A cache must fail open: a storage or parsing error is a cache miss, never a failed request
-- Every behavior change needs a unit test against an in-memory `HandlerStorage` with fake timers
-- No new imports from `next/dist/...` other than types

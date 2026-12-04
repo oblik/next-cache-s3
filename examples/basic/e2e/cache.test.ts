@@ -51,13 +51,9 @@ async function waitForChange(id: string, from: string) {
   throw new Error(`value of ${id} never changed from ${from}`)
 }
 
-it('serves a cached render', async () => {
-  const first = await getValue('cached')
-  expect(await getValue('cached')).toBe(first)
-})
-
-it('serves stale content after revalidateTag, then the new render', async () => {
+it('serves a cached render, stale after revalidateTag, then the new one', async () => {
   const first = await getValue('revalidate-tag')
+  expect(await getValue('revalidate-tag')).toBe(first)
 
   await revalidate({ tag: 'e2e-revalidate-tag' })
   expect(await getValue('revalidate-tag')).toBe(first)

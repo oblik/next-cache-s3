@@ -12,6 +12,25 @@ const eslintConfig = defineConfig([
       react: { version: '19.2' },
     },
   },
+  {
+    files: ['packages/*/src/**'],
+    rules: {
+      // Next's internals can change in any release, unlike its types, which
+      // `tsc` checks against the installed version.
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['next/dist/*'],
+              allowTypeImports: true,
+              message: 'Import only types from `next/dist`.',
+            },
+          ],
+        },
+      ],
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

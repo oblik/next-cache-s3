@@ -21,20 +21,20 @@ type BufferedEntry = {
   value: Buffer
 }
 
-type LRUCacheEntry = BufferedEntry & { size: number }
-
 export interface HandlerOptions {
   name: string
   lruSize: number
   sticky: boolean
   compress: boolean
   base64: boolean
+  persist: boolean
+  recheck: boolean
 }
 
 export class Handler implements CacheHandler {
   log: Logger
 
-  lruCache?: LRUCache<LRUCacheEntry>
+  lruCache?: LRUCache<BufferedEntry>
 
   constructor(
     protected buildId: string,
@@ -45,13 +45,12 @@ export class Handler implements CacheHandler {
     this.log = createLogger(`Handler/${this.options.name}`)
 
     if (this.options.lruSize) {
-      this.log?.(`creating LRU cache with size ${this.options.lruSize} bytes`)
       this.lruCache = new LRUCache(
         this.options.lruSize,
         // Like Next's built-in handler, which also keeps empty values from
         // having a size of 0.
         // @see https://github.com/vercel/next.js/blob/v16.4.6/packages/next/src/server/lib/cache-handlers/default.ts
-        (v, key) => v.size + key.length,
+        (v, key) => v.value.byteLength + key.length,
         this.log ? (k: string) => this.log?.(`LRU: ${k} evicted`) : undefined
       )
     }
@@ -73,62 +72,71 @@ export class Handler implements CacheHandler {
   /**
    * Leaves out the `softTags` parameter, which Next passes for handlers whose
    * `getExpiration` returns `Infinity` to mean "I'll check soft tags in `get`".
-   * Ours returns a timestamp instead, so Next checks them itself. Checking
-   * them here like `entry.tags` would be the way to give soft tags
-   * stale-while-revalidate, at no extra storage reads since the manifest is in
-   * memory, but there's no point while `revalidatePath` never marks them stale.
+   * Ours returns a timestamp instead, so Next checks them itself.
    */
   async get(cacheKey: string): Promise<undefined | CacheEntry> {
     const filename = this.keyToFilename(cacheKey)
 
-    let entry: CacheEntry | undefined
     try {
-      entry = await this.findEntry(filename)
+      const pending = this.pendingSets.get(filename)
+      if (pending) {
+        const buffered = await pending
+        return buffered && this.validEntry(filename, unbuffer(buffered))
+      }
+
+      const cached = this.lruCache?.get(filename)
+      if (cached) {
+        const entry = this.validEntry(filename, unbuffer(cached))
+        // Another instance has likely stored a fresh copy since the
+        // revalidation that invalidated this one, and a storage read is far
+        // cheaper than a render.
+        if (entry || !this.options.recheck) return entry
+      }
+
+      if (!this.options.persist) return undefined
+
+      const stored = await this.readFromStorage(filename)
+      return stored && this.validEntry(filename, stored)
     } catch (error) {
       // Next rethrows handler errors and fails the request, so it's a miss.
       logError(`failed to read ${filename}`, error)
       return undefined
     }
+  }
 
-    if (!entry) {
-      this.log?.(`get(${filename}): not found anywhere`)
-      return undefined
-    }
+  protected validEntry(
+    filename: string,
+    entry: CacheEntry
+  ): CacheEntry | undefined {
+    const now = Date.now()
 
     // Next marks entries as deleted this way, since the handler interface has
     // no `delete`.
     // @see https://github.com/vercel/next.js/blob/v16.4.6/packages/next/src/server/lib/cache-handlers/default.ts
-    if (entry.expire < 0) {
-      this.log?.(`get(${filename}): marked as deleted`)
-      return undefined
-    }
+    if (entry.expire < 0) return undefined
 
-    // Next's built-in handler treats an entry as missing once it's past
-    // `revalidate`, because it keeps entries in memory, where a stale one isn't
-    // worth holding on to. We wait until `expire` instead: our entries persist
-    // in storage, and when the `use cache` wrapper gets an entry past its
-    // `revalidate`, it serves it while regenerating it in the background. So
-    // readers get slightly stale data instead of waiting on a render.
-    if (Date.now() > entry.timestamp + entry.expire * 1000) {
-      this.log?.(`get(${filename}): expired`)
-      return undefined
-    }
+    // Next's built-in handler drops entries at `revalidate`, since stale ones
+    // in memory aren't worth keeping. Ours persist, and the `use cache` wrapper
+    // serves an entry past its `revalidate` while regenerating it, so readers
+    // don't wait on a render.
+    if (now > entry.timestamp + entry.expire * 1000) return undefined
 
     // An entry this old may have had a tag expire that has since been evicted
     // from the manifest, so its tags can no longer tell whether it's valid.
-    if (Date.now() - entry.timestamp > this.tagsManager.maxEntryAgeMs) {
-      this.log?.(`get(${filename}): older than the tags retention`)
-      return undefined
-    }
+    if (now - entry.timestamp > this.tagsManager.maxEntryAgeMs) return undefined
 
-    if (this.hasExpiredTags(entry.tags, entry.timestamp)) {
-      this.log?.(`get(${filename}): had an expired tag`)
-      return undefined
-    }
+    for (const tag of entry.tags) {
+      const { expiresAt, stalesAt } = this.tags?.[tag] ?? {}
 
-    if (this.hasStaledTags(entry.tags, entry.timestamp)) {
-      this.log?.(`get(${filename}): had a staled tag`)
-      entry.revalidate = -1
+      // A future `expiresAt` is a `revalidateTag` with an `expire`, which
+      // doesn't apply until then.
+      if (expiresAt && entry.timestamp <= expiresAt && expiresAt <= now) {
+        this.log?.(`get(${filename}): had an expired tag`)
+        return undefined
+      }
+
+      // Makes the `use cache` wrapper serve it while regenerating it.
+      if (stalesAt && entry.timestamp <= stalesAt) entry.revalidate = -1
     }
 
     return entry
@@ -139,63 +147,27 @@ export class Handler implements CacheHandler {
    * contract requires. Holds the handler's own promise rather than Next's
    * `pendingEntry`, which keeps the async context of the request that created
    * it reachable. Resolves with `undefined` when `set` stores nothing.
-   * @see https://github.com/vercel/next.js/blob/v16.4.6/packages/next/src/server/lib/cache-handlers/default.ts
    * @see https://github.com/vercel/next.js/blob/v16.4.6/packages/next/src/server/lib/cache-handlers/types.ts
    */
   pendingSets = new Map<string, Promise<BufferedEntry | undefined>>()
 
-  async findEntry(filename: string): Promise<CacheEntry | undefined> {
-    const pendingPromise = this.pendingSets.get(filename)
-    if (pendingPromise) {
-      const buffered = await pendingPromise
-      if (!buffered) return undefined
-
-      this.log?.(`findEntry(${filename}): returned from pending set`)
-      return { ...buffered.entry, value: streamFromBuffer(buffered.value) }
-    }
-
-    if (this.lruCache) {
-      const cachedEntry = this.lruCache.get(filename)
-      if (cachedEntry) {
-        this.log?.(`findEntry(${filename}): returned from LRU cache`)
-        return {
-          ...cachedEntry.entry,
-          value: streamFromBuffer(cachedEntry.value),
-        }
-      }
-    }
-
+  /** Also caches what it reads in the LRU. */
+  protected async readFromStorage(
+    filename: string
+  ): Promise<CacheEntry | undefined> {
     const object = await this.storage.get(filename)
-    if (!object) {
-      this.log?.(`findEntry(${filename}): no file content`)
-      return undefined
-    }
-    const { body } = object
+    if (!object) return undefined
 
-    const jsonString = this.options.compress
-      ? await decode(body)
-      : body.toString('utf-8')
-    const json = JSON.parse(jsonString) as unknown
+    const json = this.options.compress
+      ? await decode(object.body)
+      : object.body.toString('utf-8')
+    const { value, ...entry } = reviveBuffers(
+      JSON.parse(json)
+    ) as BufferedEntry['entry'] & { value: Buffer }
 
-    if (!json || typeof json !== 'object' || !('value' in json)) {
-      this.log?.(`findEntry(${filename}): missing value in JSON`)
-      return undefined
-    }
-
-    const typedJson = reviveBuffers(json) as Omit<CacheEntry, 'value'> & {
-      value: Buffer
-    }
-
-    if (this.lruCache) {
-      const { value, ...metadata } = typedJson
-      const size = value.byteLength
-      this.lruCache.set(filename, { entry: metadata, value, size })
-      this.log?.(
-        `get(${filename}): saved ${size} bytes in LRU cache (${this.lruCache.currentSize} bytes total)`
-      )
-    }
-
-    return { ...typedJson, value: streamFromBuffer(typedJson.value) }
+    const buffered = { entry, value }
+    this.lruCache?.set(filename, buffered)
+    return unbuffer(buffered)
   }
 
   async set(
@@ -211,19 +183,16 @@ export class Handler implements CacheHandler {
     this.pendingSets.set(filename, pendingPromise)
 
     try {
-      let metadata: Omit<CacheEntry, 'value'>
-      let value: Buffer
+      let buffered: BufferedEntry
       try {
-        const { value: stream, ...entry } = await pendingEntry
-        if (isDynamic(entry)) {
-          this.log?.(`set(${filename}): skipped dynamic entry`)
-          return
-        }
+        const { value, ...entry } = await pendingEntry
+        // `cacheLife({ expire: 0 })`: the `use cache` wrapper regenerates
+        // these on every read, so storing them is a wasted write.
+        if (entry.expire === 0) return
 
-        metadata = entry
         // Buffered rather than kept, since a handler must not hold on to the
-        // stream after `set` resolves. Like Next's built-in handler.
-        value = await streamToBuffer(stream)
+        // stream after `set` resolves.
+        buffered = { entry, value: await streamToBuffer(value) }
       } catch (error) {
         // The render failed, or its stream errored partway through, which Next
         // reports itself. A partial value isn't worth storing.
@@ -232,74 +201,50 @@ export class Handler implements CacheHandler {
       }
 
       // Waiting readers don't need to wait for the storage write too.
-      resolvePending({ entry: metadata, value })
+      resolvePending(buffered)
+      this.lruCache?.set(filename, buffered)
 
-      const storedValue = { ...metadata, value }
-
-      if (this.lruCache) {
-        const size = value.byteLength
-        this.lruCache.set(filename, { entry: metadata, value, size })
-        this.log?.(
-          `set(${filename}): saved ${size} bytes in LRU cache (${this.lruCache.currentSize} bytes total)`
-        )
-      }
+      if (!this.options.persist) return
 
       const replacer = this.options.base64 ? replaceBuffers : undefined
-      const json = JSON.stringify(storedValue, replacer)
+      const json = JSON.stringify(
+        { ...buffered.entry, value: buffered.value },
+        replacer
+      )
       const body = this.options.compress
         ? await encode(json)
         : Buffer.from(json, 'utf-8')
 
       await this.storage.put(filename, body)
     } catch (error) {
-      // A failed write only costs a regeneration later. Next's built-in handler
-      // swallows errors in `set` too.
-      // @see https://github.com/vercel/next.js/blob/v16.4.6/packages/next/src/server/lib/cache-handlers/default.ts
+      // A failed write only costs a regeneration later.
       logError(`failed to write ${filename}`, error)
     } finally {
       // No-op if already resolved with the entry.
       resolvePending(undefined)
-      // A later `set` of the same key may have replaced it. Next's built-in
-      // handler deletes unconditionally, so a `get` made while the later `set`
-      // is pending doesn't wait for it there.
-      // @see https://github.com/vercel/next.js/blob/v16.4.6/packages/next/src/server/lib/cache-handlers/default.ts
+      // A later `set` of the same key may have replaced it.
       if (this.pendingSets.get(filename) === pendingPromise) {
         this.pendingSets.delete(filename)
-        this.log?.(`set(${filename}): deleted pending promise`)
       }
     }
   }
 
   /**
    * Called with a request's soft tags, which `revalidatePath` expires. Next
-   * treats every entry created at or before the returned timestamp as a miss,
-   * so soft tags don't need checking in `get`. Since a single timestamp can
-   * only mean "expired" and not "stale", only `expiresAt` is returned, as in
-   * Next's built-in handler. That's enough, because `revalidatePath` sets
-   * `expiresAt` and never `stalesAt`.
+   * treats every entry created at or before the returned timestamp as a miss.
    * @see https://github.com/vercel/next.js/blob/v16.4.6/packages/next/src/server/lib/cache-handlers/default.ts
    */
   async getExpiration(tags: string[]): Promise<Timestamp> {
     const now = Date.now()
-
     let expiration = 0
 
     for (const tag of tags) {
-      const expiredAt = this.tags?.[tag]?.expiresAt
-      if (typeof expiredAt !== 'number') continue
-
-      // Next's built-in handler returns a future expiry as is, which turns off
-      // caching for the path until then: after `revalidateTag('_N_T_/blog', {
-      // expire: 60 })`, Next discards every entry older than 60s from now,
-      // so entries regenerated in the meantime are discarded too, and **every
-      // request re-renders**. To avoid this, we ignore the expiry until it
-      // passes, which is how `hasExpiredTags` and Next's own `areTagsExpired`
-      // treat regular tags.
-      // Only a manual `revalidateTag` like the above gets here, since
-      // `revalidatePath` always expires immediately.
-      if (expiredAt > now) continue
-
-      expiration = Math.max(expiration, expiredAt)
+      const expiresAt = this.tags?.[tag]?.expiresAt
+      // Next's built-in handler returns a future expiry as is, which makes
+      // Next discard every entry regenerated until then, so every request
+      // re-renders. Ignoring it until it passes is how regular tags work too.
+      if (!expiresAt || expiresAt > now) continue
+      expiration = Math.max(expiration, expiresAt)
     }
 
     return expiration
@@ -316,76 +261,26 @@ export class Handler implements CacheHandler {
   }
 
   protected keyToFilename(cacheKey: string) {
-    // By default, Next makes the build ID part of the cache key, so that cache
-    // keys can vary across deploys, even if the cached function's code and
-    // arguments stay the same. By removing the ID, we make the keys constant
-    // across deploys, as long as the related code and arguments stay the same.
-    /**
-     * @todo The other part of the key based on the function code is constant
-     * across builds only as long as the `.next/cache` directory stays the same.
-     * So if two distinct servers build the same code, the keys would still
-     * differ and the cache won't be sticky.
-     * @see next.js/packages/next/src/server/use-cache/use-cache-wrapper.ts:1489
-     */
+    // Next puts the build ID in the key, so leaving it out keeps keys the same
+    // across deploys. The function ID part still depends on `.next/cache`, so
+    // they differ between build machines.
     if (this.options.sticky) cacheKey = cacheKey.replace(this.buildId, '')
 
     const keyHash = createHash('md5').update(cacheKey).digest('hex')
     let filename = `${this.options.name}/${keyHash}.json`
 
-    if (!this.options.sticky) {
-      filename =
-        // Add a top-level `build` directory, so that artifacts don't flood the root
-        // and make the manifest difficult to find.
-        `build/` +
-        // Then add the unique build ID, so that you can purge all artifacts
-        // related to one specific build.
-        `${this.buildId}/` +
-        filename
-    }
-
+    // Under a prefix per build, so a lifecycle rule can expire old builds.
+    if (!this.options.sticky) filename = `build/${this.buildId}/${filename}`
     if (this.options.compress) filename += '.br'
 
     return filename
   }
+}
 
-  protected hasExpiredTags(tags: string[], createdAt: Timestamp) {
-    const now = Date.now()
-
-    for (const tag of tags) {
-      const entry = this.tags?.[tag]
-
-      const expiredAt = entry?.expiresAt
-      if (typeof expiredAt !== 'number') continue
-
-      if (createdAt <= expiredAt && expiredAt <= now) return true
-    }
-
-    return false
-  }
-
-  protected hasStaledTags(tags: string[], createdAt: Timestamp) {
-    for (const tag of tags) {
-      const entry = this.tags?.[tag]
-
-      const staledAt = entry?.stalesAt
-      if (typeof staledAt !== 'number') continue
-
-      if (createdAt <= staledAt) return true
-    }
-
-    return false
-  }
+function unbuffer({ entry, value }: BufferedEntry): CacheEntry {
+  return { ...entry, value: streamFromBuffer(value) }
 }
 
 function logError(message: string, error: unknown) {
   console.error(`[next-cache-s3] ${message}:`, error)
-}
-
-/**
- * `cacheLife({ expire: 0 })`: the `use cache` wrapper regenerates these on every
- * read instead of serving the stored copy, so storing them is a wasted write.
- * @see https://github.com/vercel/next.js/blob/v16.4.6/packages/next/src/server/lib/cache-handlers/default.ts
- */
-function isDynamic(entry: Pick<CacheEntry, 'expire'>) {
-  return entry.expire === 0
 }

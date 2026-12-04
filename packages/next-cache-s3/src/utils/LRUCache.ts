@@ -21,11 +21,6 @@ export class LRUCache<T> {
   set(key: string, value: T): boolean {
     const size = this.calculateSize(value, key)
 
-    // Items without a size would never be evicted.
-    if (!(size > 0)) {
-      throw new Error(`LRUCache: size must be > 0, got ${size}`)
-    }
-
     if (size > this.maxSize) return false
 
     this.remove(key)
