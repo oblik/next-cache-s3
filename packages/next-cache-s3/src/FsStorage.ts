@@ -6,7 +6,7 @@ import type {
   StorageObject,
   StoragePutOptions,
 } from './types.js'
-import { createLogger, delay } from './utils/debug.js'
+import { createLogger, delay, IS_DEBUG } from './utils/debug.js'
 import { isErrno } from './utils/isErrno.js'
 
 const TMP_SUFFIX = '.tmp'
@@ -14,6 +14,21 @@ const TMP_SUFFIX = '.tmp'
 export interface FsStorageOptions {
   /** Resolved against the current working directory. */
   dir: string
+  /**
+   * Simulated latency of reads, to mimic S3 in development. Defaults to
+   * 150–200 ms when `NEXT_CACHE_S3_DEBUG` is set and none otherwise. Pass
+   * `false` to disable.
+   */
+  readDelay?: FsDelay | false
+  /** Like `readDelay`, defaults to 200–300 ms in debug mode. */
+  writeDelay?: FsDelay | false
+}
+
+export interface FsDelay {
+  /** Minimum delay in milliseconds. */
+  time: number
+  /** Up to this many milliseconds are added randomly. Default: 0. */
+  jitter?: number
 }
 
 /**
@@ -24,15 +39,23 @@ export class FsStorage implements HandlerStorage {
   protected log = createLogger('FsStorage')
 
   protected root: string
+  protected readDelay: FsDelay | false
+  protected writeDelay: FsDelay | false
 
   constructor(options: FsStorageOptions) {
     this.root = resolve(options.dir)
+    this.readDelay =
+      options.readDelay ?? (IS_DEBUG && { time: 150, jitter: 50 })
+    this.writeDelay =
+      options.writeDelay ?? (IS_DEBUG && { time: 200, jitter: 100 })
   }
 
   async get(key: string): Promise<StorageObject | null> {
     const path = join(this.root, key)
     this.log?.(`reading ${path}`)
-    await delay?.(150, 50, this.log)
+    if (this.readDelay) {
+      await delay(this.readDelay.time, this.readDelay.jitter ?? 0, this.log)
+    }
     return readObject(path)
   }
 
@@ -66,7 +89,9 @@ export class FsStorage implements HandlerStorage {
 
     try {
       this.log?.(`writing ${filepath}`)
-      await delay?.(200, 100, this.log)
+      if (this.writeDelay) {
+        await delay(this.writeDelay.time, this.writeDelay.jitter ?? 0, this.log)
+      }
       await writeFile(tmp, body)
       await rename(tmp, filepath)
     } catch (error) {

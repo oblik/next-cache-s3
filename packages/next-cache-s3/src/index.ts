@@ -1,5 +1,5 @@
 export { createHandler, type CreateHandlerOptions } from './createHandler.js'
-export { FsStorage, type FsStorageOptions } from './FsStorage.js'
+export { FsStorage, type FsDelay, type FsStorageOptions } from './FsStorage.js'
 export { S3Storage, type S3StorageOptions } from './S3Storage.js'
 export type { TagsManagerOptions } from './TagsManager.js'
 export type {
