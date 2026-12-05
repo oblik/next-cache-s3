@@ -9,7 +9,12 @@ import type { HandlerStorage } from './types.js'
 import { decode, encode } from './utils/compress.js'
 import { createLogger, type Logger } from './utils/debug.js'
 import { LRUCache } from './utils/LRUCache.js'
-import { replaceBuffers, reviveBuffers } from './utils/reviveBuffers.js'
+import { readableKey } from './utils/readableKey.js'
+import {
+  replaceBuffers,
+  replaceBuffersReadable,
+  reviveBuffers,
+} from './utils/reviveBuffers.js'
 import { streamFromBuffer, streamToBuffer } from './utils/streams.js'
 
 /**
@@ -27,6 +32,7 @@ export interface HandlerOptions {
   sticky: boolean
   compress: boolean
   base64: boolean
+  readable: boolean
   persist: boolean
   recheck: boolean
 }
@@ -163,7 +169,9 @@ export class Handler implements CacheHandler {
       : object.body.toString('utf-8')
     const { value, ...entry } = reviveBuffers(
       JSON.parse(json)
-    ) as BufferedEntry['entry'] & { value: Buffer }
+    ) as BufferedEntry['entry'] & { value: Buffer; key?: string }
+    // Only there for whoever reads the file, with `readable`.
+    delete entry.key
 
     const buffered = { entry, value }
     this.lruCache?.set(filename, buffered)
@@ -206,10 +214,20 @@ export class Handler implements CacheHandler {
 
       if (!this.options.persist) return
 
-      const replacer = this.options.base64 ? replaceBuffers : undefined
+      const { readable, base64 } = this.options
+      const replacer = readable
+        ? replaceBuffersReadable
+        : base64
+          ? replaceBuffers
+          : undefined
       const json = JSON.stringify(
-        { ...buffered.entry, value: buffered.value },
-        replacer
+        {
+          ...(readable && { key: cacheKey }),
+          ...buffered.entry,
+          value: buffered.value,
+        },
+        replacer,
+        readable ? 2 : undefined
       )
       const body = this.options.compress
         ? await encode(json)
@@ -266,8 +284,10 @@ export class Handler implements CacheHandler {
     // they differ between build machines.
     if (this.options.sticky) cacheKey = cacheKey.replace(this.buildId, '')
 
-    const keyHash = createHash('md5').update(cacheKey).digest('hex')
-    let filename = `${this.options.name}/${keyHash}.json`
+    const id = this.options.readable
+      ? readableKey(cacheKey, this.buildId)
+      : createHash('md5').update(cacheKey).digest('hex')
+    let filename = `${this.options.name}/${id}.json`
 
     // Under a prefix per build, so a lifecycle rule can expire old builds.
     if (!this.options.sticky) filename = `build/${this.buildId}/${filename}`

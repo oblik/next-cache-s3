@@ -1,4 +1,9 @@
 import { createHandler } from 'next-cache-s3'
 import { storage } from './storage.mjs'
 
-export default createHandler({ name: 'sticky', storage, sticky: true })
+export default createHandler({
+  name: 'sticky',
+  storage,
+  sticky: true,
+  readable: true,
+})
