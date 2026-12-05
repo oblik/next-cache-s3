@@ -1,5 +1,3 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { Handler } from './Handler.js'
 import {
   defaultTagsManagerOptions,
@@ -18,9 +16,8 @@ export interface CreateHandlerOptions {
    */
   storage: HandlerStorage
   /**
-   * Defaults to the contents of `.next/BUILD_ID` in the working directory. Set
-   * it when that's not where the build output is, e.g. with a custom
-   * `distDir`.
+   * Defaults to the build ID Next renders with, read from its internals on
+   * each call. Only needed as a workaround if a Next release breaks that.
    */
   buildId?: string
   /**
@@ -89,8 +86,9 @@ export function createHandler(options: CreateHandlerOptions): Handler {
     tagsManagers.set(storage, tagsManager)
   }
 
-  return new Handler(options.buildId ?? readBuildId(), storage, tagsManager, {
+  return new Handler(storage, tagsManager, {
     name: options.name,
+    buildId: options.buildId,
     lruSize,
     sticky: options.sticky ?? false,
     compress: options.compress ?? false,
@@ -100,15 +98,4 @@ export function createHandler(options: CreateHandlerOptions): Handler {
     persist,
     recheck: options.recheck ?? true,
   })
-}
-
-function readBuildId(): string {
-  // There's no build ID yet in these phases, but handlers are still created.
-  if (process.env.__NEXT_DEV_SERVER === '1') return '_dev'
-  if (process.env.NEXT_PHASE === 'phase-production-build') return '_build'
-
-  const buildIdPath = path.join(process.cwd(), '.next', 'BUILD_ID')
-  const buildId = fs.readFileSync(buildIdPath, 'utf8').trim()
-  if (!buildId) throw new Error(`Build ID missing in ${buildIdPath}`)
-  return buildId
 }

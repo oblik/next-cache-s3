@@ -1,0 +1,30 @@
+# Runs the checks against the latest Next release, mainly because the handler
+# reads the build ID through an internal `next/dist` import (see
+# `packages/next-cache-s3/src/utils/buildId.ts`), which any release can break.
+# Nothing is committed: a failed run is the notification, which GitHub emails
+# to whoever last changed the schedule.
+name: Next latest
+
+on:
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Everywhere, since the library resolves `next` from its own dev
+      # dependency here, unlike in apps, where it's a peer.
+      - run: pnpm update --recursive next@latest
+      - run: pnpm check
+      - run: pnpm check:e2e
