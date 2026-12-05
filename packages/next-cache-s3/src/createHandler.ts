@@ -49,11 +49,16 @@ export interface CreateHandlerOptions {
   /** Stores Buffers as base64 instead of number arrays in JSON. */
   base64?: boolean
   /**
-   * Stores entries under paths that show their source file and arguments, and
-   * as indented JSON with the key and the RSC rows parsed, for inspecting them on
-   * `FsStorage`. Changes storage keys, so every instance must agree on it.
+   * Stores entries under paths that show their source file and arguments
+   * rather than a hash. Arguments end up in object names. Changes storage
+   * keys, so every instance must agree on it.
    */
-  readable?: boolean
+  readableKeys?: boolean
+  /**
+   * Stores entries as indented JSON with the key and the RSC rows parsed, for
+   * inspecting them. Pointless with `compress`; supersedes `base64`.
+   */
+  readableData?: boolean
   /**
    * Tags manifest timings. Applied by the first handler created for a storage
    * instance, since the manifest is shared.
@@ -90,7 +95,8 @@ export function createHandler(options: CreateHandlerOptions): Handler {
     sticky: options.sticky ?? false,
     compress: options.compress ?? false,
     base64: options.base64 ?? false,
-    readable: options.readable ?? false,
+    readableKeys: options.readableKeys ?? false,
+    readableData: options.readableData ?? false,
     persist,
     recheck: options.recheck ?? true,
   })

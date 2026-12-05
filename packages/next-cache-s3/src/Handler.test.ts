@@ -95,7 +95,7 @@ it.each([
   { compress: false, base64: false },
   { compress: true, base64: false },
   { compress: false, base64: true },
-  { readable: true },
+  { readableKeys: true, readableData: true },
 ])(
   'reads back what another instance wrote, until expire, with %o',
   async (options) => {
@@ -117,8 +117,8 @@ it.each([
   }
 )
 
-it('stores RSC rows as parsed JSON with readable, losslessly', async () => {
-  const { storage, handler } = setup({ readable: true })
+it('stores RSC rows as parsed JSON with readableData, losslessly', async () => {
+  const { storage, handler } = setup({ readableData: true })
   // A text row spanning lines, a hint, and JSON that doesn't re-serialize the
   // same (`1.0`), which must all come back byte for byte.
   const value =
@@ -130,7 +130,9 @@ it('stores RSC rows as parsed JSON with readable, losslessly', async () => {
     '3',
     { ok: true },
   ])
-  expect(await read(otherInstance(storage, { readable: true }))).toMatchObject({
+  expect(
+    await read(otherInstance(storage, { readableData: true }))
+  ).toMatchObject({
     value,
   })
 })

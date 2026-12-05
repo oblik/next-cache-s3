@@ -54,19 +54,20 @@ Handlers sharing a storage instance also share one tags manifest in memory, so c
 
 `createHandler(options)`:
 
-| Option     | Default          | Description                                                                                                                                      |
-| ---------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `name`     |                  | Namespaces the handler's entries. Use its `cacheHandlers` key.                                                                                   |
-| `storage`  |                  | `S3Storage`, `FsStorage` or your own `HandlerStorage`.                                                                                           |
-| `buildId`  | `.next/BUILD_ID` | Set it when the build output isn't in `.next`.                                                                                                   |
-| `lruSize`  | 50 MB            | In-memory LRU size in bytes. `0` disables it.                                                                                                    |
-| `persist`  | `true`           | `false` keeps entries in the LRU only. See [Memory-only handlers](#memory-only-handlers).                                                        |
-| `recheck`  | `true`           | Reads an entry from storage when its LRU copy is no longer valid, before rendering it again, since another instance may have stored a fresh one. |
-| `compress` | `false`          | Brotli-compresses entries in storage.                                                                                                            |
-| `base64`   | `false`          | Stores Buffers as base64 instead of number arrays.                                                                                               |
-| `readable` | `false`          | For inspecting entries locally: paths show the source file and arguments, and entries are indented JSON with the key and the RSC rows parsed.    |
-| `tags`     | see below        | Tags manifest timings, applied by the first handler created for a storage instance.                                                              |
-| `sticky`   | `false`          | Experimental. Keeps entries across builds, but keys still differ between machines.                                                               |
+| Option         | Default          | Description                                                                                                                                      |
+| -------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `name`         |                  | Namespaces the handler's entries. Use its `cacheHandlers` key.                                                                                   |
+| `storage`      |                  | `S3Storage`, `FsStorage` or your own `HandlerStorage`.                                                                                           |
+| `buildId`      | `.next/BUILD_ID` | Set it when the build output isn't in `.next`.                                                                                                   |
+| `lruSize`      | 50 MB            | In-memory LRU size in bytes. `0` disables it.                                                                                                    |
+| `persist`      | `true`           | `false` keeps entries in the LRU only. See [Memory-only handlers](#memory-only-handlers).                                                        |
+| `recheck`      | `true`           | Reads an entry from storage when its LRU copy is no longer valid, before rendering it again, since another instance may have stored a fresh one. |
+| `compress`     | `false`          | Brotli-compresses entries in storage.                                                                                                            |
+| `base64`       | `false`          | Stores Buffers as base64 instead of number arrays.                                                                                               |
+| `readableKeys` | `false`          | Paths show the source file and arguments instead of a hash. Arguments end up in object names, e.g. in bucket listings and access logs.           |
+| `readableData` | `false`          | For inspecting entries locally: indented JSON with the key and the RSC rows parsed. Pointless with `compress`.                                   |
+| `tags`         | see below        | Tags manifest timings, applied by the first handler created for a storage instance.                                                              |
+| `sticky`       | `false`          | Experimental. Keeps entries across builds, but keys still differ between machines.                                                               |
 
 `tags`:
 

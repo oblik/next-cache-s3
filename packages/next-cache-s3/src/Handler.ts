@@ -32,7 +32,8 @@ export interface HandlerOptions {
   sticky: boolean
   compress: boolean
   base64: boolean
-  readable: boolean
+  readableKeys: boolean
+  readableData: boolean
   persist: boolean
   recheck: boolean
 }
@@ -170,7 +171,7 @@ export class Handler implements CacheHandler {
     const { value, ...entry } = reviveBuffers(
       JSON.parse(json)
     ) as BufferedEntry['entry'] & { value: Buffer; key?: string }
-    // Only there for whoever reads the file, with `readable`.
+    // Only there for whoever reads the file, with `readableData`.
     delete entry.key
 
     const buffered = { entry, value }
@@ -214,20 +215,20 @@ export class Handler implements CacheHandler {
 
       if (!this.options.persist) return
 
-      const { readable, base64 } = this.options
-      const replacer = readable
+      const { readableData, base64 } = this.options
+      const replacer = readableData
         ? replaceBuffersReadable
         : base64
           ? replaceBuffers
           : undefined
       const json = JSON.stringify(
         {
-          ...(readable && { key: cacheKey }),
+          ...(readableData && { key: cacheKey }),
           ...buffered.entry,
           value: buffered.value,
         },
         replacer,
-        readable ? 2 : undefined
+        readableData ? 2 : undefined
       )
       const body = this.options.compress
         ? await encode(json)
@@ -284,7 +285,7 @@ export class Handler implements CacheHandler {
     // they differ between build machines.
     if (this.options.sticky) cacheKey = cacheKey.replace(this.buildId, '')
 
-    const id = this.options.readable
+    const id = this.options.readableKeys
       ? readableKey(cacheKey)
       : createHash('md5').update(cacheKey).digest('hex')
     let filename = `${this.options.name}/${id}.json`
