@@ -1,4 +1,4 @@
-import { IS_DEBUG } from './config.js'
+const IS_DEBUG = Boolean(process.env.NEXT_CACHE_S3_DEBUG)
 
 /**
  * Inspired by a similar implementation in Next:
