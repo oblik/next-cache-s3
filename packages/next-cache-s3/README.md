@@ -54,27 +54,27 @@ Handlers sharing a storage instance also share one tags manifest in memory, so c
 
 `createHandler(options)`:
 
-| Option         | Default   | Description                                                                                                                                      |
-| -------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `name`         |           | Namespaces the handler's entries. Use its `cacheHandlers` key.                                                                                   |
-| `storage`      |           | `S3Storage`, `FsStorage` or your own `HandlerStorage`.                                                                                           |
-| `buildId`      | from Next | Only a workaround, in case a Next release breaks reading it.                                                                                     |
-| `lruSize`      | 50 MB     | In-memory LRU size in bytes. `0` disables it.                                                                                                    |
-| `persist`      | `true`    | `false` keeps entries in the LRU only. See [Memory-only handlers](#memory-only-handlers).                                                        |
-| `recheck`      | `true`    | Reads an entry from storage when its LRU copy is no longer valid, before rendering it again, since another instance may have stored a fresh one. |
-| `compress`     | `false`   | Brotli-compresses entries in storage.                                                                                                            |
-| `base64`       | `false`   | Stores Buffers as base64 instead of number arrays.                                                                                               |
-| `readableKeys` | `false`   | Paths show the source file and arguments instead of a hash. Arguments end up in object names, e.g. in bucket listings and access logs.           |
-| `readableData` | `false`   | For inspecting entries locally: indented JSON with the key and the RSC rows parsed. Pointless with `compress`.                                   |
-| `tags`         | see below | Tags manifest timings, applied by the first handler created for a storage instance.                                                              |
-| `sticky`       | `false`   | Experimental. Keeps entries across builds, but keys still differ between machines.                                                               |
+| Option | Default | Description |
+| --- | --- | --- |
+| `name` |  | Namespaces the handler's entries. Use its `cacheHandlers` key. |
+| `storage` |  | `S3Storage`, `FsStorage` or your own `HandlerStorage`. |
+| `buildId` | from Next | Only a workaround, in case a Next release breaks reading it. |
+| `lruSize` | 50 MB | In-memory LRU size in bytes. `0` disables it. |
+| `persist` | `true` | `false` keeps entries in the LRU only. See [Memory-only handlers](#memory-only-handlers). |
+| `recheck` | `true` | Reads an entry from storage when its LRU copy is no longer valid, before rendering it again, since another instance may have stored a fresh one. |
+| `compress` | `false` | Brotli-compresses entries in storage. |
+| `base64` | `false` | Stores Buffers as base64 instead of number arrays. |
+| `readableKeys` | `false` | Paths show the source file and arguments instead of a hash. Arguments end up in object names, e.g. in bucket listings and access logs. |
+| `readableData` | `false` | For inspecting entries locally: indented JSON with the key and the RSC rows parsed. Pointless with `compress`. |
+| `tags` | see below | Tags manifest timings, applied by the first handler created for a storage instance. |
+| `sticky` | `false` | Experimental. Keeps entries across builds, but keys still differ between machines. |
 
 `tags`:
 
-| Option        | Default | Description                                                                                 |
-| ------------- | ------- | ------------------------------------------------------------------------------------------- |
-| `staleMs`     | 500     | How long the manifest is used before it's refreshed in the background.                      |
-| `expireMs`    | 1000    | How long the manifest is used at all, before a refresh blocks.                              |
+| Option | Default | Description |
+| --- | --- | --- |
+| `staleMs` | 500 | How long the manifest is used before it's refreshed in the background. |
+| `expireMs` | 1000 | How long the manifest is used at all, before a refresh blocks. |
 | `retentionMs` | 30 days | How long expired tags are kept. Entries older than this are a miss, so it caps `cacheLife`. |
 
 `new S3Storage({ bucket, region?, prefix?, client? })`: `prefix` lets several apps share a bucket, and `client` takes a preconfigured `S3Client`, e.g. for an S3-compatible endpoint that supports conditional writes.
