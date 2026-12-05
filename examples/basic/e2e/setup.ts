@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { rm } from 'node:fs/promises'
+import { readFile, rm } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { fileURLToPath } from 'node:url'
 import type { TestProject } from 'vitest/node'
@@ -20,7 +20,16 @@ export default async function setup(project: TestProject) {
   }
 
   // Must match the directory in `cache-handlers/storage.mjs`.
-  await rm(`${root}/.next/cache/handler`, { recursive: true, force: true })
+  const cacheDir = `${root}/.next/cache/handler`
+
+  // Prerendering stores entries before `.next/BUILD_ID` exists, so this
+  // catches the handler losing track of the build ID Next renders with.
+  const buildId = (await readFile(`${root}/.next/BUILD_ID`, 'utf8')).trim()
+  if (!existsSync(`${cacheDir}/build/${buildId}/default`)) {
+    throw new Error(`\`next build\` stored no entries under build ${buildId}`)
+  }
+
+  await rm(cacheDir, { recursive: true, force: true })
 
   const port = await freePort()
   const baseUrl = `http://localhost:${port}`

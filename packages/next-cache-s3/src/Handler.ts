@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto'
 import type { TagsManager, TagsManifest } from './TagsManager.js'
 import type { HandlerStorage } from './types.js'
 import { decode, encode } from './utils/compress.js'
+import { currentBuildId } from './utils/buildId.js'
 import { createLogger, type Logger } from './utils/debug.js'
 import { LRUCache } from './utils/LRUCache.js'
 import { readableKey } from './utils/readableKey.js'
@@ -28,11 +29,13 @@ type BufferedEntry = {
 
 export interface HandlerOptions {
   name: string
+  buildId?: string
   lruSize: number
   sticky: boolean
   compress: boolean
   base64: boolean
-  readable: boolean
+  readableKeys: boolean
+  readableData: boolean
   persist: boolean
   recheck: boolean
 }
@@ -43,7 +46,6 @@ export class Handler implements CacheHandler {
   lruCache?: LRUCache<BufferedEntry>
 
   constructor(
-    protected buildId: string,
     protected storage: HandlerStorage,
     protected tagsManager: TagsManager,
     protected options: HandlerOptions
@@ -170,7 +172,7 @@ export class Handler implements CacheHandler {
     const { value, ...entry } = reviveBuffers(
       JSON.parse(json)
     ) as BufferedEntry['entry'] & { value: Buffer; key?: string }
-    // Only there for whoever reads the file, with `readable`.
+    // Only there for whoever reads the file, with `readableData`.
     delete entry.key
 
     const buffered = { entry, value }
@@ -214,20 +216,20 @@ export class Handler implements CacheHandler {
 
       if (!this.options.persist) return
 
-      const { readable, base64 } = this.options
-      const replacer = readable
+      const { readableData, base64 } = this.options
+      const replacer = readableData
         ? replaceBuffersReadable
         : base64
           ? replaceBuffers
           : undefined
       const json = JSON.stringify(
         {
-          ...(readable && { key: cacheKey }),
+          ...(readableData && { key: cacheKey }),
           ...buffered.entry,
           value: buffered.value,
         },
         replacer,
-        readable ? 2 : undefined
+        readableData ? 2 : undefined
       )
       const body = this.options.compress
         ? await encode(json)
@@ -279,18 +281,24 @@ export class Handler implements CacheHandler {
   }
 
   protected keyToFilename(cacheKey: string) {
+    // Read on first use, since only renders have it, and kept since it can't
+    // change within a process. Throws outside `get`'s and `set`'s error
+    // handling, so that a missing build ID fails requests loudly instead of
+    // making every one a miss.
+    const buildId = (this.options.buildId ??= currentBuildId())
+
     // Next puts the build ID in the key, so leaving it out keeps keys the same
     // across deploys. The function ID part still depends on `.next/cache`, so
     // they differ between build machines.
-    if (this.options.sticky) cacheKey = cacheKey.replace(this.buildId, '')
+    if (this.options.sticky) cacheKey = cacheKey.replace(buildId, '')
 
-    const id = this.options.readable
+    const id = this.options.readableKeys
       ? readableKey(cacheKey)
       : createHash('md5').update(cacheKey).digest('hex')
     let filename = `${this.options.name}/${id}.json`
 
     // Under a prefix per build, so a lifecycle rule can expire old builds.
-    if (!this.options.sticky) filename = `build/${this.buildId}/${filename}`
+    if (!this.options.sticky) filename = `build/${buildId}/${filename}`
     if (this.options.compress) filename += '.br'
 
     return filename

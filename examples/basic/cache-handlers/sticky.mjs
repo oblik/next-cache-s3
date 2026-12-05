@@ -5,5 +5,6 @@ export default createHandler({
   name: 'sticky',
   storage,
   sticky: true,
-  readable: true,
+  readableKeys: true,
+  readableData: true,
 })

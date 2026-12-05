@@ -1,5 +1,3 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { Handler } from './Handler.js'
 import {
   defaultTagsManagerOptions,
@@ -18,9 +16,8 @@ export interface CreateHandlerOptions {
    */
   storage: HandlerStorage
   /**
-   * Defaults to the contents of `.next/BUILD_ID` in the working directory. Set
-   * it when that's not where the build output is, e.g. with a custom
-   * `distDir`.
+   * Defaults to the build ID Next renders with, read from its internals on
+   * each call. Only needed as a workaround if a Next release breaks that.
    */
   buildId?: string
   /**
@@ -49,11 +46,16 @@ export interface CreateHandlerOptions {
   /** Stores Buffers as base64 instead of number arrays in JSON. */
   base64?: boolean
   /**
-   * Stores entries under paths that show their source file and arguments, and
-   * as indented JSON with the key and a text value, for inspecting them on
-   * `FsStorage`. Changes storage keys, so every instance must agree on it.
+   * Stores entries under paths that show their source file and arguments
+   * rather than a hash. Arguments end up in object names. Changes storage
+   * keys, so every instance must agree on it.
    */
-  readable?: boolean
+  readableKeys?: boolean
+  /**
+   * Stores entries as indented JSON with the key and the RSC rows parsed, for
+   * inspecting them. Pointless with `compress`; supersedes `base64`.
+   */
+  readableData?: boolean
   /**
    * Tags manifest timings. Applied by the first handler created for a storage
    * instance, since the manifest is shared.
@@ -84,25 +86,16 @@ export function createHandler(options: CreateHandlerOptions): Handler {
     tagsManagers.set(storage, tagsManager)
   }
 
-  return new Handler(options.buildId ?? readBuildId(), storage, tagsManager, {
+  return new Handler(storage, tagsManager, {
     name: options.name,
+    buildId: options.buildId,
     lruSize,
     sticky: options.sticky ?? false,
     compress: options.compress ?? false,
     base64: options.base64 ?? false,
-    readable: options.readable ?? false,
+    readableKeys: options.readableKeys ?? false,
+    readableData: options.readableData ?? false,
     persist,
     recheck: options.recheck ?? true,
   })
-}
-
-function readBuildId(): string {
-  // There's no build ID yet in these phases, but handlers are still created.
-  if (process.env.__NEXT_DEV_SERVER === '1') return '_dev'
-  if (process.env.NEXT_PHASE === 'phase-production-build') return '_build'
-
-  const buildIdPath = path.join(process.cwd(), '.next', 'BUILD_ID')
-  const buildId = fs.readFileSync(buildIdPath, 'utf8').trim()
-  if (!buildId) throw new Error(`Build ID missing in ${buildIdPath}`)
-  return buildId
 }
