@@ -95,6 +95,7 @@ it.each([
   { compress: false, base64: false },
   { compress: true, base64: false },
   { compress: false, base64: true },
+  { readable: true },
 ])(
   'reads back what another instance wrote, until expire, with %o',
   async (options) => {

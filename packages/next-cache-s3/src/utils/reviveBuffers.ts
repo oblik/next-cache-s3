@@ -20,6 +20,25 @@ export function replaceBuffers(
 }
 
 /**
+ * Like {@link replaceBuffers}, but emits Buffers that are valid UTF-8, like
+ * most RSC payloads, as plain text, so stored entries can be read by eye.
+ */
+export function replaceBuffersReadable(
+  this: Record<string, unknown>,
+  key: string,
+  value: unknown
+): unknown {
+  const original = this[key]
+  if (Buffer.isBuffer(original)) {
+    const text = original.toString('utf8')
+    if (Buffer.from(text, 'utf8').equals(original)) {
+      return { type: 'Buffer', encoding: 'utf8', data: text }
+    }
+  }
+  return replaceBuffers.call(this, key, value)
+}
+
+/**
  * Turns `JSON.parse`d Buffer placeholders back into Buffers, in place. Handles
  * both the base64 string form written by {@link replaceBuffers} and Node's
  * default number array form, so entries written with either setting of
@@ -37,7 +56,8 @@ export function reviveBuffers<T>(obj: T): T {
 
   if ('type' in obj && obj.type === 'Buffer' && 'data' in obj) {
     if (typeof obj.data === 'string') {
-      return Buffer.from(obj.data, 'base64') as T
+      const encoding = 'encoding' in obj && obj.encoding === 'utf8'
+      return Buffer.from(obj.data, encoding ? 'utf8' : 'base64') as T
     }
     if (Array.isArray(obj.data)) {
       return Buffer.from(obj.data) as T
