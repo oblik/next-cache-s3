@@ -10,13 +10,14 @@ const SECOND = 1000
 
 const cacheControl = { revalidate: 60, expire: 300 }
 
-// Fetch entries' tags come in the context, and their soft tags on `get`.
+// Fetch entries' tags come in the context, and their soft tags and the fetch's
+// `revalidate` on `get`.
 const fetched = {
   kind: 'FETCH',
   data: { headers: {}, body: 'e30=', status: 200, url: '/api' },
   revalidate: 60,
 } as unknown as IncrementalCacheValue
-const softTags = { softTags: ['_N_T_/page'] }
+const fetchCtx = { softTags: ['_N_T_/page'], revalidate: 60 }
 
 const page = {
   kind: 'APP_PAGE',
@@ -79,14 +80,14 @@ it("follows another instance's revalidateTag: stale, then expired", async () => 
   expect(await handler.get('/post')).toMatchObject({
     cacheControl: { revalidate: 1, expire: 300 },
   })
-  expect(await handler.get('fetch', softTags)).toMatchObject({
-    cacheControl: { revalidate: 1 },
-  })
+  // Next works out a fetch's staleness from its age, not `cacheControl`.
+  const stale = await handler.get('fetch', fetchCtx)
+  expect(stale!.lastModified).toBeLessThan(Date.now() - 60 * SECOND)
 
   await other.revalidateTag('_N_T_/page')
   await vi.advanceTimersByTimeAsync(10 * SECOND)
   await handler.get('/post')
   await vi.advanceTimersByTimeAsync(0)
   expect(await handler.get('/post')).toBeNull()
-  expect(await handler.get('fetch', softTags)).toBeNull()
+  expect(await handler.get('fetch', fetchCtx)).toBeNull()
 })

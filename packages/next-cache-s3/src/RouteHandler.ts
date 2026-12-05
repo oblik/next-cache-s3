@@ -3,7 +3,10 @@ import type {
   CacheHandlerContext,
   CacheHandlerValue,
 } from 'next/dist/server/lib/incremental-cache/index.js'
-import type { IncrementalCacheValue } from 'next/dist/server/response-cache/types.js'
+import type {
+  CachedRouteKind,
+  IncrementalCacheValue,
+} from 'next/dist/server/response-cache/types.js'
 import { createHash } from 'node:crypto'
 import {
   tagsState,
@@ -11,10 +14,15 @@ import {
   type TagsManifest,
 } from './TagsManager.js'
 import type { HandlerStorage } from './types.js'
-import { buildIdFromDistDir } from './utils/buildId.js'
+import { currentBuildId } from './utils/buildId.js'
 import { createLogger, type Logger } from './utils/debug.js'
 import { LRUCache } from './utils/LRUCache.js'
 import { deserialize, serialize } from './utils/serialize.js'
+
+interface GetContext {
+  softTags?: string[]
+  revalidate?: number
+}
 
 /** What's stored for a route, a fetch or an image. */
 interface RouteEntry {
@@ -73,17 +81,20 @@ export class RouteHandler {
 
   tags?: Readonly<TagsManifest>
 
-  /** `softTags` are the page's implicit tags, passed for fetch entries. */
+  /**
+   * For fetch entries, Next passes the page's implicit tags as `softTags`, and
+   * the fetch's `revalidate`.
+   */
   async get(
     cacheKey: string,
-    ctx: { softTags?: string[] } = {}
+    ctx: GetContext = {}
   ): Promise<CacheHandlerValue | null> {
     if (this.dev) return null
     let filename = cacheKey
 
     try {
-      // Fails open, unlike `Handler`, since it reads the build ID from a file
-      // rather than from Next's internals.
+      // Fails open, unlike `Handler`, since it can read the build ID from a
+      // file rather than from Next's internals.
       filename = this.keyToFilename(cacheKey)
 
       try {
@@ -95,14 +106,13 @@ export class RouteHandler {
       }
 
       const cached = this.lruCache?.get(filename)
-      const valid =
-        cached && this.validEntry(filename, cached.entry, ctx.softTags)
+      const valid = cached && this.validEntry(filename, cached.entry, ctx)
       // Another instance has likely stored a fresh copy since the revalidation
       // that invalidated this one.
       if (valid) return valid
 
       const stored = await this.readFromStorage(filename)
-      return (stored && this.validEntry(filename, stored, ctx.softTags)) ?? null
+      return (stored && this.validEntry(filename, stored, ctx)) ?? null
     } catch (error) {
       logError(`failed to read ${filename}`, error)
       return null
@@ -112,10 +122,10 @@ export class RouteHandler {
   protected validEntry(
     filename: string,
     entry: RouteEntry,
-    softTags: string[] = []
+    { softTags = [], revalidate }: GetContext
   ): CacheHandlerValue | undefined {
-    const { lastModified, value } = entry
-    let { cacheControl } = entry
+    const { value } = entry
+    let { lastModified, cacheControl } = entry
 
     // See `Handler#validEntry`.
     if (Date.now() - lastModified > this.tagsManager.maxEntryAgeMs) {
@@ -132,10 +142,17 @@ export class RouteHandler {
       return undefined
     }
 
-    // Past its `revalidate`, Next serves the entry while it renders a new one
-    // in the background. 1 rather than 0, which means "dynamic" to Next.
+    // Past its `revalidate`, Next serves the entry while it renders or fetches
+    // a new one in the background.
     if (state === 'stale') {
-      cacheControl = { revalidate: 1, expire: cacheControl?.expire }
+      if (value.kind === ('FETCH' as CachedRouteKind.FETCH)) {
+        // Next takes a fetch's `revalidate` from the fetch, not the entry, so
+        // the entry is made that old instead.
+        lastModified -= (revalidate || value.revalidate) * 1000 + 1
+      } else {
+        // 1 rather than 0, which means "dynamic" to Next.
+        cacheControl = { revalidate: 1, expire: cacheControl?.expire }
+      }
     }
 
     return { lastModified, cacheControl, value }
@@ -212,8 +229,8 @@ export class RouteHandler {
   }
 
   protected keyToFilename(cacheKey: string) {
-    const buildId = (this.options.buildId ??= buildIdFromDistDir(
-      this.serverDistDir ?? missingDistDir()
+    const buildId = (this.options.buildId ??= currentBuildId(
+      this.serverDistDir
     ))
 
     // Hashed, since keys hold the whole pathname, which can be longer than
@@ -261,13 +278,6 @@ function tagsOf(value: IncrementalCacheValue): string[] {
   const header =
     'headers' in value ? value.headers?.[NEXT_CACHE_TAGS_HEADER] : undefined
   return typeof header === 'string' ? header.split(',') : []
-}
-
-function missingDistDir(): never {
-  throw new Error(
-    "next-cache-s3: Next didn't pass `serverDistDir` to the route cache " +
-      'handler. Pass `buildId` to `createRouteHandler` to work around it.'
-  )
 }
 
 function logError(message: string, error: unknown) {

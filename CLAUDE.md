@@ -14,7 +14,7 @@ Every change should serve these.
 - **Correct across instances.** Sites run several server instances against one bucket, and revalidation reaches every instance through the shared manifest.
 - **Fail open.** A storage or parsing error is a cache miss, never a failed request.
 - **Cheap hits.** An in-memory LRU sits in front of storage, and memory-only handlers serve cheap loaders while still honoring the shared tags.
-- **Focused.** The `use cache` handlers, and the route cache (`cacheHandler`) only as far as `cacheComponents` apps need it: fully static App Router routes, not Pages Router or `fetch` cache features. No bloat, overengineering or micro-optimizing worthless edge cases.
+- **Focused.** The `use cache` handlers, and the route cache (`cacheHandler`) only as far as `cacheComponents` apps need it: fully static App Router routes and cached `fetch`es, not Pages Router features. No bloat, overengineering or micro-optimizing worthless edge cases.
 
 ## Testing
 
@@ -38,7 +38,7 @@ pnpm workspace:
 - `packages/next-cache-s3` — the library, published to npm as ESM with type declarations
   - `src/index.ts` — the public API; anything not exported there is internal
   - `src/Handler.ts` — the `CacheHandler` implementation: LRU in front of storage, tag checks
-  - `src/RouteHandler.ts` — the route cache (`cacheHandler`), checking route entries' tags against the same manifest, since Next's own check only sees this instance's revalidations
+  - `src/RouteHandler.ts` — the route cache (`cacheHandler`), checking route and fetch entries' tags against the same manifest, since Next's own check only sees this instance's revalidations
   - `src/TagsManager.ts` — the shared tags manifest, cached with stale-while-revalidate
   - `src/createHandler.ts` — resolves options and the build ID; handlers sharing a storage instance share one `TagsManager`
   - `src/S3Storage.ts`, `src/FsStorage.ts` — `HandlerStorage` backends; the filesystem one mimics S3 semantics

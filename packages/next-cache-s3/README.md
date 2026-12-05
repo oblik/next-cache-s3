@@ -92,7 +92,7 @@ Then add it to `cacheHandlers` as `memory` and use it with `'use cache: memory'`
 
 ### Route cache
 
-Next stores the HTML and RSC of fully static routes, including ones prerendered on demand, in a separate route cache. Without a `cacheHandler`, each instance keeps it on its own disk, so set one up to share it too:
+Next stores the HTML and RSC of fully static routes, including ones prerendered on demand, in a separate route cache, along with cached `fetch` responses. Without a `cacheHandler`, each instance keeps it on its own disk, so set one up to share it too:
 
 ```js
 // cache-handlers/route.mjs
@@ -107,7 +107,7 @@ export default createRouteHandler({ storage })
 cacheHandler: require.resolve('./cache-handlers/route.mjs'),
 ```
 
-It takes `storage`, `buildId` (read from `.next/BUILD_ID` by default), `lruSize`, `compress`, `readableData` and `tags`, as above. Entries carry the tags of every `use cache` function in the render as well as the route's path tags, so `revalidateTag` and `revalidatePath` apply to them through the same manifest. Keys are hashed, since they hold the whole pathname.
+It takes `storage`, `buildId` (from Next by default), `lruSize`, `compress`, `readableData` and `tags`, as above. Entries carry the tags of every `use cache` function in the render as well as the route's path tags, and `fetch` entries their own tags and the page's, so `revalidateTag` and `revalidatePath` apply to them through the same manifest. Keys are hashed, since they hold the whole pathname.
 
 Only routes that are static get stored: a render that reads `cookies()`, `headers()`, `connection()` or uncached data stores an empty shell instead. `export const ensureStatic = 'navigation'` turns those into build errors.
 

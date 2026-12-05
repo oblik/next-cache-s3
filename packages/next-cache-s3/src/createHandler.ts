@@ -98,7 +98,10 @@ export interface CreateRouteHandlerOptions {
    * one tags manifest in memory.
    */
   storage: HandlerStorage
-  /** Defaults to the one in `.next/BUILD_ID`. */
+  /**
+   * Defaults to the build ID Next renders with, or the one in `.next/BUILD_ID`
+   * outside a render. Only needed as a workaround if a Next release breaks that.
+   */
   buildId?: string
   /** In-memory LRU size in bytes, in front of storage. `0` disables it. */
   lruSize?: number
@@ -113,7 +116,7 @@ export interface CreateRouteHandlerOptions {
 /**
  * Creates a class to export from the file that the `cacheHandler` option
  * points to. It stores Next's route cache, the HTML and RSC of prerendered
- * routes, with tags shared through the same manifest as `createHandler`'s.
+ * routes and cached `fetch` responses, with tags shared through the same manifest as `createHandler`'s.
  */
 export function createRouteHandler(options: CreateRouteHandlerOptions) {
   const { storage } = options
