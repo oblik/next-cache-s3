@@ -49,6 +49,11 @@ export class RouteHandler {
 
   /** Set from the first context Next creates a handler with. */
   serverDistDir?: string
+  /**
+   * `next dev` writes no `BUILD_ID`, and only reads the fetch cache from the
+   * handler, which isn't worth sharing there.
+   */
+  dev?: boolean
 
   constructor(
     protected storage: HandlerStorage,
@@ -68,10 +73,19 @@ export class RouteHandler {
 
   tags?: Readonly<TagsManifest>
 
-  async get(cacheKey: string): Promise<CacheHandlerValue | null> {
-    const filename = this.keyToFilename(cacheKey)
+  /** `softTags` are the page's implicit tags, passed for fetch entries. */
+  async get(
+    cacheKey: string,
+    ctx: { softTags?: string[] } = {}
+  ): Promise<CacheHandlerValue | null> {
+    if (this.dev) return null
+    let filename = cacheKey
 
     try {
+      // Fails open, unlike `Handler`, since it reads the build ID from a file
+      // rather than from Next's internals.
+      filename = this.keyToFilename(cacheKey)
+
       try {
         // Cheap: the manager refreshes its copy in the background.
         this.tags = await this.tagsManager.getTags()
@@ -81,13 +95,14 @@ export class RouteHandler {
       }
 
       const cached = this.lruCache?.get(filename)
-      const valid = cached && this.validEntry(filename, cached.entry)
+      const valid =
+        cached && this.validEntry(filename, cached.entry, ctx.softTags)
       // Another instance has likely stored a fresh copy since the revalidation
       // that invalidated this one.
       if (valid) return valid
 
       const stored = await this.readFromStorage(filename)
-      return (stored && this.validEntry(filename, stored)) ?? null
+      return (stored && this.validEntry(filename, stored, ctx.softTags)) ?? null
     } catch (error) {
       logError(`failed to read ${filename}`, error)
       return null
@@ -96,7 +111,8 @@ export class RouteHandler {
 
   protected validEntry(
     filename: string,
-    entry: RouteEntry
+    entry: RouteEntry,
+    softTags: string[] = []
   ): CacheHandlerValue | undefined {
     const { lastModified, value } = entry
     let { cacheControl } = entry
@@ -106,7 +122,11 @@ export class RouteHandler {
       return undefined
     }
 
-    const state = tagsState(this.tags, entry.tags, lastModified)
+    const state = tagsState(
+      this.tags,
+      [...entry.tags, ...softTags],
+      lastModified
+    )
     if (state === 'expired') {
       this.log?.(`get(${filename}): had an expired tag`)
       return undefined
@@ -141,18 +161,19 @@ export class RouteHandler {
   async set(
     cacheKey: string,
     value: IncrementalCacheValue | null,
-    ctx: { cacheControl?: CacheControl }
+    ctx: { cacheControl?: CacheControl; tags?: string[] }
   ): Promise<void> {
     // Pages Router 404s, which this handler doesn't support.
-    if (!value) return
-
-    const filename = this.keyToFilename(cacheKey)
+    if (!value || this.dev) return
+    let filename = cacheKey
 
     try {
+      filename = this.keyToFilename(cacheKey)
       const entry: RouteEntry = {
         lastModified: Date.now(),
         cacheControl: ctx.cacheControl,
-        tags: tagsOf(value),
+        // Fetch entries' tags come only in the context.
+        tags: [...(ctx.tags ?? []), ...tagsOf(value)],
         value,
       }
 
@@ -191,7 +212,6 @@ export class RouteHandler {
   }
 
   protected keyToFilename(cacheKey: string) {
-    // Throws outside `get`'s and `set`'s error handling, like `Handler`.
     const buildId = (this.options.buildId ??= buildIdFromDistDir(
       this.serverDistDir ?? missingDistDir()
     ))
@@ -213,16 +233,17 @@ export function routeHandlerClass(handler: RouteHandler) {
   return class NextCacheS3RouteHandler {
     constructor(ctx: CacheHandlerContext) {
       handler.serverDistDir ??= ctx.serverDistDir
+      handler.dev ??= ctx.dev
     }
 
-    get(cacheKey: string) {
-      return handler.get(cacheKey)
+    get(cacheKey: string, ctx?: { softTags?: string[] }) {
+      return handler.get(cacheKey, ctx)
     }
 
     set(
       cacheKey: string,
       value: IncrementalCacheValue | null,
-      ctx: { cacheControl?: CacheControl }
+      ctx: { cacheControl?: CacheControl; tags?: string[] }
     ) {
       return handler.set(cacheKey, value, ctx)
     }

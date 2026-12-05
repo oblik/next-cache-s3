@@ -10,6 +10,14 @@ const SECOND = 1000
 
 const cacheControl = { revalidate: 60, expire: 300 }
 
+// Fetch entries' tags come in the context, and their soft tags on `get`.
+const fetched = {
+  kind: 'FETCH',
+  data: { headers: {}, body: 'e30=', status: 200, url: '/api' },
+  revalidate: 60,
+} as unknown as IncrementalCacheValue
+const softTags = { softTags: ['_N_T_/page'] }
+
 const page = {
   kind: 'APP_PAGE',
   html: '<p>hi</p>',
@@ -60,6 +68,7 @@ it("follows another instance's revalidateTag: stale, then expired", async () => 
   const data = new Map<string, Buffer>()
   const handler = instance(data)
   await handler.set('/post', page, { cacheControl })
+  await handler.set('fetch', fetched, { tags: ['post'] })
   await handler.get('/post') // Loads the manifest.
 
   const other = instance(data)
@@ -70,10 +79,14 @@ it("follows another instance's revalidateTag: stale, then expired", async () => 
   expect(await handler.get('/post')).toMatchObject({
     cacheControl: { revalidate: 1, expire: 300 },
   })
+  expect(await handler.get('fetch', softTags)).toMatchObject({
+    cacheControl: { revalidate: 1 },
+  })
 
   await other.revalidateTag('_N_T_/page')
   await vi.advanceTimersByTimeAsync(10 * SECOND)
   await handler.get('/post')
   await vi.advanceTimersByTimeAsync(0)
   expect(await handler.get('/post')).toBeNull()
+  expect(await handler.get('fetch', softTags)).toBeNull()
 })
