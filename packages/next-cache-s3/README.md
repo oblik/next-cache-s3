@@ -64,7 +64,7 @@ Handlers sharing a storage instance also share one tags manifest in memory, so c
 | `recheck`  | `true`           | Reads an entry from storage when its LRU copy is no longer valid, before rendering it again, since another instance may have stored a fresh one. |
 | `compress` | `false`          | Brotli-compresses entries in storage.                                                                                                            |
 | `base64`   | `false`          | Stores Buffers as base64 instead of number arrays.                                                                                               |
-| `readable` | `false`          | For inspecting entries locally: paths show the source file and arguments, and entries are indented JSON with the key and a text value.           |
+| `readable` | `false`          | For inspecting entries locally: paths show the source file and arguments, and entries are indented JSON with the key and the RSC rows parsed.    |
 | `tags`     | see below        | Tags manifest timings, applied by the first handler created for a storage instance.                                                              |
 | `sticky`   | `false`          | Experimental. Keeps entries across builds, but keys still differ between machines.                                                               |
 

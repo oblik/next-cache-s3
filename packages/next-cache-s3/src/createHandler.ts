@@ -50,7 +50,7 @@ export interface CreateHandlerOptions {
   base64?: boolean
   /**
    * Stores entries under paths that show their source file and arguments, and
-   * as indented JSON with the key and a text value, for inspecting them on
+   * as indented JSON with the key and the RSC rows parsed, for inspecting them on
    * `FsStorage`. Changes storage keys, so every instance must agree on it.
    */
   readable?: boolean

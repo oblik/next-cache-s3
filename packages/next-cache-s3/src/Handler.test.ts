@@ -117,6 +117,24 @@ it.each([
   }
 )
 
+it('stores RSC rows as parsed JSON with readable, losslessly', async () => {
+  const { storage, handler } = setup({ readable: true })
+  // A text row spanning lines, a hint, and JSON that doesn't re-serialize the
+  // same (`1.0`), which must all come back byte for byte.
+  const value =
+    '0:"$@1"\n1:{"title":"Hi","n":[1.0,2]}\n2:T6,a\nb:c\n:HL["/a.css","style"]\n3:{"ok":true}\n'
+  await handler.set('key', cacheEntry({ value }))
+
+  const [body] = storage.data.values()
+  expect(JSON.parse(body!.toString()).value.data).toContainEqual([
+    '3',
+    { ok: true },
+  ])
+  expect(await read(otherInstance(storage, { readable: true }))).toMatchObject({
+    value,
+  })
+})
+
 it('gives every get waiting on a set the whole value', async () => {
   const { handler } = setup({ lruSize: 0 })
   let resolve!: (entry: CacheEntry) => void
