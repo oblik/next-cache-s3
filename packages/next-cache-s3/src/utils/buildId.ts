@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
 // The one runtime import from Next's internals, since nothing public exposes
 // the build ID during `next build`. The e2e tests catch a release moving it.
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports
@@ -20,4 +23,13 @@ export function currentBuildId(): string {
       'https://github.com/oblik/next-cache-s3/issues. Until then, pass ' +
       '`buildId` to `createHandler` to work around it.'
   )
+}
+
+/**
+ * The build ID in `<distDir>/BUILD_ID`, for the route cache. Next reads route
+ * entries before it starts a render, so there's no work store to read it from
+ * then. The file is written before `next build` prerenders anything.
+ */
+export function buildIdFromDistDir(serverDistDir: string): string {
+  return readFileSync(join(serverDistDir, '..', 'BUILD_ID'), 'utf-8').trim()
 }

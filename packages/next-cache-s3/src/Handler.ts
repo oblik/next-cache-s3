@@ -4,18 +4,17 @@ import type {
   Timestamp,
 } from 'next/dist/server/lib/cache-handlers/types.js'
 import { createHash } from 'node:crypto'
-import type { TagsManager, TagsManifest } from './TagsManager.js'
+import {
+  tagsState,
+  type TagsManager,
+  type TagsManifest,
+} from './TagsManager.js'
 import type { HandlerStorage } from './types.js'
-import { decode, encode } from './utils/compress.js'
 import { currentBuildId } from './utils/buildId.js'
 import { createLogger, type Logger } from './utils/debug.js'
 import { LRUCache } from './utils/LRUCache.js'
 import { readableKey } from './utils/readableKey.js'
-import {
-  replaceBuffers,
-  replaceBuffersReadable,
-  reviveBuffers,
-} from './utils/reviveBuffers.js'
+import { deserialize, serialize } from './utils/serialize.js'
 import { streamFromBuffer, streamToBuffer } from './utils/streams.js'
 
 /**
@@ -133,19 +132,14 @@ export class Handler implements CacheHandler {
     // from the manifest, so its tags can no longer tell whether it's valid.
     if (now - entry.timestamp > this.tagsManager.maxEntryAgeMs) return undefined
 
-    for (const tag of entry.tags) {
-      const { expiresAt, stalesAt } = this.tags?.[tag] ?? {}
-
-      // A future `expiresAt` is a `revalidateTag` with an `expire`, which
-      // doesn't apply until then.
-      if (expiresAt && entry.timestamp <= expiresAt && expiresAt <= now) {
-        this.log?.(`get(${filename}): had an expired tag`)
-        return undefined
-      }
-
-      // Makes the `use cache` wrapper serve it while regenerating it.
-      if (stalesAt && entry.timestamp <= stalesAt) entry.revalidate = -1
+    const state = tagsState(this.tags, entry.tags, entry.timestamp)
+    if (state === 'expired') {
+      this.log?.(`get(${filename}): had an expired tag`)
+      return undefined
     }
+
+    // Makes the `use cache` wrapper serve it while regenerating it.
+    if (state === 'stale') entry.revalidate = -1
 
     return entry
   }
@@ -166,12 +160,9 @@ export class Handler implements CacheHandler {
     const object = await this.storage.get(filename)
     if (!object) return undefined
 
-    const json = this.options.compress
-      ? await decode(object.body)
-      : object.body.toString('utf-8')
-    const { value, ...entry } = reviveBuffers(
-      JSON.parse(json)
-    ) as BufferedEntry['entry'] & { value: Buffer; key?: string }
+    const { value, ...entry } = await deserialize<
+      BufferedEntry['entry'] & { value: Buffer; key?: string }
+    >(object.body, this.options)
     // Only there for whoever reads the file, with `readableData`.
     delete entry.key
 
@@ -216,24 +207,14 @@ export class Handler implements CacheHandler {
 
       if (!this.options.persist) return
 
-      const { readableData, base64 } = this.options
-      const replacer = readableData
-        ? replaceBuffersReadable
-        : base64
-          ? replaceBuffers
-          : undefined
-      const json = JSON.stringify(
+      const body = await serialize(
         {
-          ...(readableData && { key: cacheKey }),
+          ...(this.options.readableData && { key: cacheKey }),
           ...buffered.entry,
           value: buffered.value,
         },
-        replacer,
-        readableData ? 2 : undefined
+        this.options
       )
-      const body = this.options.compress
-        ? await encode(json)
-        : Buffer.from(json, 'utf-8')
 
       await this.storage.put(filename, body)
     } catch (error) {
