@@ -285,7 +285,7 @@ export class Handler implements CacheHandler {
     if (this.options.sticky) cacheKey = cacheKey.replace(this.buildId, '')
 
     const id = this.options.readable
-      ? readableKey(cacheKey, this.buildId)
+      ? readableKey(cacheKey)
       : createHash('md5').update(cacheKey).digest('hex')
     let filename = `${this.options.name}/${id}.json`
 

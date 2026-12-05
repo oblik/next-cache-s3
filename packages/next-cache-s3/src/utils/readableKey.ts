@@ -41,21 +41,34 @@ function sourceOf(functionId: string): string | undefined {
  * `use cache` function, then its arguments, then a hash of the whole key so
  * the path stays unique.
  */
-export function readableKey(cacheKey: string, buildId: string): string {
+export function readableKey(cacheKey: string): string {
   const hash = createHash('md5').update(cacheKey).digest('hex').slice(0, 8)
+  const [functionId, args] = parseKey(cacheKey)
 
-  const functionId = /"([0-9a-f]{40,})"/.exec(cacheKey)?.[1]
-  const args = cacheKey
-    .replace(functionId ?? '', '')
-    .replace(buildId, '')
+  const slug = args
     .replace(/[^a-zA-Z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
     .slice(0, 60)
     .replace(/-$/, '')
 
   const dir = functionId
-    ? (sourceOf(functionId) ?? functionId.slice(0, 8))
-    : 'unknown'
-  const prefix = functionId ? `${functionId.slice(0, 6)}-` : ''
-  return `${dir}/${prefix}${args ? `${args}-` : ''}${hash}`
+    ? `${sourceOf(functionId) ?? functionId.slice(0, 8)}/${functionId.slice(0, 6)}-`
+    : 'unknown/'
+  return `${dir}${slug ? `${slug}-` : ''}${hash}`
+}
+
+// Next encodes the key as `[functionId, args, implementation]`, where the
+// last part holds the build ID. It may append suffixes, e.g. for root params,
+// or encode binary arguments differently, so fall back to the key as is.
+function parseKey(cacheKey: string): [string | undefined, string] {
+  try {
+    const parts: unknown = JSON.parse(cacheKey)
+    if (Array.isArray(parts) && typeof parts[0] === 'string') {
+      return [parts[0], JSON.stringify(parts[1] ?? '')]
+    }
+  } catch {
+    // Handled below.
+  }
+  const functionId = /"([0-9a-f]{40,})"/.exec(cacheKey)?.[1]
+  return [functionId, cacheKey.replace(functionId ?? '', '')]
 }
