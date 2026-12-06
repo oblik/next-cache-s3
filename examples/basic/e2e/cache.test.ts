@@ -1,12 +1,18 @@
-import { expect, inject, it } from 'vitest'
+import { readdir } from 'node:fs/promises'
+import { describe, expect, inject, it, vi } from 'vitest'
 
 const baseUrl = inject('baseUrl')
+const buildDir = inject('buildDir')
 
 async function fetchPage(id: string) {
   const response = await fetch(`${baseUrl}/e2e/${id}`)
   expect(response.status).toBe(200)
+  lastCacheHeader = response.headers.get('x-nextjs-cache')
   return response.text()
 }
+
+/** Whether Next served the last page from its route cache. */
+let lastCacheHeader: string | null = null
 
 async function getValue(id: string) {
   const html = await fetchPage(id)
@@ -78,4 +84,56 @@ it('renders again right after revalidatePath', async () => {
   const second = await getValue('revalidate-path')
   expect(second).not.toBe(first)
   expect(await getValue('revalidate-path')).toBe(second)
+})
+
+describe('route cache', () => {
+  it('serves a static page, stale after revalidateTag, then the new one', async () => {
+    const id = 'static/revalidate-tag'
+    const first = await getValue(id)
+    expect(await getValue(id)).toBe(first)
+    expect(lastCacheHeader).toBe('HIT')
+
+    await revalidate({ tag: 'e2e-static-revalidate-tag' })
+    expect(await getValue(id)).toBe(first)
+
+    const second = await waitForChange(id, first)
+    expect(await getValue(id)).toBe(second)
+    expect(lastCacheHeader).toBe('HIT')
+  })
+
+  it('renders a static page again right after revalidatePath', async () => {
+    const id = 'static/revalidate-path'
+    const first = await getValue(id)
+
+    await revalidate({ path: `/e2e/${id}` })
+    const second = await getValue(id)
+    expect(second).not.toBe(first)
+    expect(await getValue(id)).toBe(second)
+  })
+})
+
+// The example's handlers use `readableKeys`, which parse Next's keys, so this
+// catches a Next release changing their shape for any kind of entry.
+it('names entries of every kind readably', async () => {
+  await getValue('names')
+  await getValue('static/names')
+  for (const path of ['prerendered', 'fetch']) {
+    expect((await fetch(`${baseUrl}/e2e/${path}`)).status).toBe(200)
+  }
+
+  const expected = [
+    /^default\/.*app\/e2e\/\[id\]\/page\/\w{6}-names-\w{8}\.json$/,
+    /^route-cache\/APP_PAGE\/e2e-static-names-\w{8}\.json$/,
+    /^route-cache\/APP_ROUTE\/e2e-prerendered-\w{8}\.json$/,
+    /^route-cache\/FETCH\/http-localhost-\d+-e2e-random-\w{8}\.json$/,
+  ]
+  // `use cache` entries are written in the background.
+  await vi.waitFor(async () => {
+    const files = await readdir(buildDir, { recursive: true })
+    expect(files).toEqual(
+      expect.arrayContaining(
+        expected.map((name) => expect.stringMatching(name))
+      )
+    )
+  })
 })

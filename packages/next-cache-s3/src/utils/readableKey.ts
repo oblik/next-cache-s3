@@ -42,19 +42,37 @@ function sourceOf(functionId: string): string | undefined {
  * the path stays unique.
  */
 export function readableKey(cacheKey: string): string {
-  const hash = createHash('md5').update(cacheKey).digest('hex').slice(0, 8)
   const [functionId, args] = parseKey(cacheKey)
+  const dir = functionId
+    ? `${sourceOf(functionId) ?? functionId.slice(0, 8)}/${functionId.slice(0, 6)}-`
+    : 'unknown/'
+  return dir + slugWithHash(args, cacheKey)
+}
 
-  const slug = args
+/**
+ * Like {@link readableKey}, for the route cache: the kind of entry, then the
+ * route's pathname or the fetch's URL.
+ */
+export function readableRouteKey(cacheKey: string, fetchUrl?: string): string {
+  // Next's route keys are `/route-cache/<kind>/<hash of the route>/$<pathname>`.
+  // @see https://github.com/vercel/next.js/blob/v16.5.0/packages/next/src/server/lib/route-cache-key.ts
+  const route = /^\/route-cache\/(\w+)\/\w+\/\$(.*)$/.exec(cacheKey)
+  const [dir, name] = fetchUrl
+    ? ['FETCH', fetchUrl]
+    : route
+      ? [route[1], route[2]]
+      : ['unknown', cacheKey]
+  return `${dir}/${slugWithHash(name, cacheKey)}`
+}
+
+function slugWithHash(text: string, cacheKey: string): string {
+  const hash = createHash('md5').update(cacheKey).digest('hex').slice(0, 8)
+  const slug = text
     .replace(/[^a-zA-Z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
     .slice(0, 60)
     .replace(/-$/, '')
-
-  const dir = functionId
-    ? `${sourceOf(functionId) ?? functionId.slice(0, 8)}/${functionId.slice(0, 6)}-`
-    : 'unknown/'
-  return `${dir}${slug ? `${slug}-` : ''}${hash}`
+  return `${slug ? `${slug}-` : ''}${hash}`
 }
 
 // Next encodes the key as `[functionId, args, implementation]`, where the

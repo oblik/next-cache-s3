@@ -241,6 +241,33 @@ export class TagsManager {
 }
 
 /**
+ * Whether a `revalidateTag` of one of `tags` since `timestamp`, when the entry
+ * was created, has expired the entry or made it stale.
+ */
+export function tagsState(
+  manifest: Readonly<TagsManifest> | undefined,
+  tags: readonly string[],
+  timestamp: number
+): 'expired' | 'stale' | undefined {
+  const now = Date.now()
+  let stale = false
+
+  for (const tag of tags) {
+    const { expiresAt, stalesAt } = manifest?.[tag] ?? {}
+
+    // A future `expiresAt` is a `revalidateTag` with an `expire`, which
+    // doesn't apply until then.
+    if (expiresAt && timestamp <= expiresAt && expiresAt <= now) {
+      return 'expired'
+    }
+
+    if (stalesAt && timestamp <= stalesAt) stale = true
+  }
+
+  return stale ? 'stale' : undefined
+}
+
+/**
  * Mirrors `updateTags` of Next's built-in handler.
  * @see https://github.com/vercel/next.js/blob/v16.4.6/packages/next/src/server/lib/cache-handlers/default.ts
  */

@@ -1,4 +1,5 @@
 import { Handler } from './Handler.js'
+import { RouteHandler, routeHandlerClass } from './RouteHandler.js'
 import {
   defaultTagsManagerOptions,
   TagsManager,
@@ -77,16 +78,7 @@ export function createHandler(options: CreateHandlerOptions): Handler {
     throw new Error('next-cache-s3: `persist: false` needs an `lruSize`')
   }
 
-  let tagsManager = tagsManagers.get(storage)
-  if (!tagsManager) {
-    tagsManager = new TagsManager(storage, {
-      ...defaultTagsManagerOptions,
-      ...options.tags,
-    })
-    tagsManagers.set(storage, tagsManager)
-  }
-
-  return new Handler(storage, tagsManager, {
+  return new Handler(storage, tagsManagerFor(storage, options.tags), {
     name: options.name,
     buildId: options.buildId,
     lruSize,
@@ -98,4 +90,64 @@ export function createHandler(options: CreateHandlerOptions): Handler {
     persist,
     recheck: options.recheck ?? true,
   })
+}
+
+export interface CreateRouteHandlerOptions {
+  /**
+   * Share the instance with the `use cache` handlers, so that they all share
+   * one tags manifest in memory.
+   */
+  storage: HandlerStorage
+  /**
+   * Defaults to the build ID Next renders with, or the one in `.next/BUILD_ID`
+   * outside a render. Only needed as a workaround if a Next release breaks that.
+   */
+  buildId?: string
+  /** In-memory LRU size in bytes, in front of storage. `0` disables it. */
+  lruSize?: number
+  /** Brotli-compresses entries in storage. */
+  compress?: boolean
+  /** Paths show the route's pathname or the fetch's URL instead of a hash. */
+  readableKeys?: boolean
+  /** Stores entries as indented JSON with the RSC rows parsed. */
+  readableData?: boolean
+  /** See {@link CreateHandlerOptions.tags}. */
+  tags?: Partial<TagsManagerOptions>
+}
+
+/**
+ * Creates a class to export from the file that the `cacheHandler` option
+ * points to. It stores Next's route cache, the HTML and RSC of prerendered
+ * routes and cached `fetch` responses, with tags shared through the same
+ * manifest as `createHandler`'s.
+ */
+export function createRouteHandler(options: CreateRouteHandlerOptions) {
+  const { storage } = options
+  const handler = new RouteHandler(
+    storage,
+    tagsManagerFor(storage, options.tags),
+    {
+      buildId: options.buildId,
+      lruSize: options.lruSize ?? DEFAULT_LRU_SIZE,
+      compress: options.compress ?? false,
+      readableKeys: options.readableKeys ?? false,
+      readableData: options.readableData ?? false,
+    }
+  )
+  return routeHandlerClass(handler)
+}
+
+function tagsManagerFor(
+  storage: HandlerStorage,
+  options?: Partial<TagsManagerOptions>
+): TagsManager {
+  let tagsManager = tagsManagers.get(storage)
+  if (!tagsManager) {
+    tagsManager = new TagsManager(storage, {
+      ...defaultTagsManagerOptions,
+      ...options,
+    })
+    tagsManagers.set(storage, tagsManager)
+  }
+  return tagsManager
 }

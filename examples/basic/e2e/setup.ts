@@ -8,6 +8,8 @@ import type { TestProject } from 'vitest/node'
 declare module 'vitest' {
   export interface ProvidedContext {
     baseUrl: string
+    /** Where this build's entries are stored. */
+    buildDir: string
   }
 }
 
@@ -60,6 +62,7 @@ export default async function setup(project: TestProject) {
   }
 
   project.provide('baseUrl', baseUrl)
+  project.provide('buildDir', `${cacheDir}/build/${buildId}`)
 
   return () => {
     server.kill()
