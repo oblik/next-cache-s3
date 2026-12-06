@@ -107,6 +107,8 @@ export interface CreateRouteHandlerOptions {
   lruSize?: number
   /** Brotli-compresses entries in storage. */
   compress?: boolean
+  /** Paths show the route's pathname or the fetch's URL instead of a hash. */
+  readableKeys?: boolean
   /** Stores entries as indented JSON with the RSC rows parsed. */
   readableData?: boolean
   /** See {@link CreateHandlerOptions.tags}. */
@@ -116,7 +118,8 @@ export interface CreateRouteHandlerOptions {
 /**
  * Creates a class to export from the file that the `cacheHandler` option
  * points to. It stores Next's route cache, the HTML and RSC of prerendered
- * routes and cached `fetch` responses, with tags shared through the same manifest as `createHandler`'s.
+ * routes and cached `fetch` responses, with tags shared through the same
+ * manifest as `createHandler`'s.
  */
 export function createRouteHandler(options: CreateRouteHandlerOptions) {
   const { storage } = options
@@ -127,6 +130,7 @@ export function createRouteHandler(options: CreateRouteHandlerOptions) {
       buildId: options.buildId,
       lruSize: options.lruSize ?? DEFAULT_LRU_SIZE,
       compress: options.compress ?? false,
+      readableKeys: options.readableKeys ?? false,
       readableData: options.readableData ?? false,
     }
   )

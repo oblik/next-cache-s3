@@ -17,11 +17,19 @@ import type { HandlerStorage } from './types.js'
 import { currentBuildId } from './utils/buildId.js'
 import { createLogger, type Logger } from './utils/debug.js'
 import { LRUCache } from './utils/LRUCache.js'
+import { readableRouteKey } from './utils/readableKey.js'
 import { deserialize, serialize } from './utils/serialize.js'
 
-interface GetContext {
+export interface GetContext {
   softTags?: string[]
   revalidate?: number
+  fetchUrl?: string
+}
+
+export interface SetContext {
+  cacheControl?: CacheControl
+  tags?: string[]
+  fetchUrl?: string
 }
 
 /** What's stored for a route, a fetch or an image. */
@@ -36,6 +44,7 @@ export interface RouteHandlerOptions {
   buildId?: string
   lruSize: number
   compress: boolean
+  readableKeys: boolean
   readableData: boolean
 }
 
@@ -95,7 +104,7 @@ export class RouteHandler {
     try {
       // Fails open, unlike `Handler`, since it can read the build ID from a
       // file rather than from Next's internals.
-      filename = this.keyToFilename(cacheKey)
+      filename = this.keyToFilename(cacheKey, ctx.fetchUrl)
 
       try {
         // Cheap: the manager refreshes its copy in the background.
@@ -178,14 +187,14 @@ export class RouteHandler {
   async set(
     cacheKey: string,
     value: IncrementalCacheValue | null,
-    ctx: { cacheControl?: CacheControl; tags?: string[] }
+    ctx: SetContext
   ): Promise<void> {
     // Pages Router 404s, which this handler doesn't support.
     if (!value || this.dev) return
     let filename = cacheKey
 
     try {
-      filename = this.keyToFilename(cacheKey)
+      filename = this.keyToFilename(cacheKey, ctx.fetchUrl)
       const entry: RouteEntry = {
         lastModified: Date.now(),
         cacheControl: ctx.cacheControl,
@@ -228,14 +237,17 @@ export class RouteHandler {
     this.tagsManager.updateTags(Array.isArray(tags) ? tags : [tags], durations)
   }
 
-  protected keyToFilename(cacheKey: string) {
+  /** Next passes fetches' URL to both `get` and `set`. */
+  protected keyToFilename(cacheKey: string, fetchUrl?: string) {
     const buildId = (this.options.buildId ??= currentBuildId(
       this.serverDistDir
     ))
 
     // Hashed, since keys hold the whole pathname, which can be longer than
     // object names allow (255 bytes per segment on filesystems, 1024 on S3).
-    const id = createHash('md5').update(cacheKey).digest('hex')
+    const id = this.options.readableKeys
+      ? readableRouteKey(cacheKey, fetchUrl)
+      : createHash('md5').update(cacheKey).digest('hex')
     let filename = `build/${buildId}/route-cache/${id}.json`
     if (this.options.compress) filename += '.br'
     return filename
@@ -253,14 +265,14 @@ export function routeHandlerClass(handler: RouteHandler) {
       handler.dev ??= ctx.dev
     }
 
-    get(cacheKey: string, ctx?: { softTags?: string[] }) {
+    get(cacheKey: string, ctx?: GetContext) {
       return handler.get(cacheKey, ctx)
     }
 
     set(
       cacheKey: string,
       value: IncrementalCacheValue | null,
-      ctx: { cacheControl?: CacheControl; tags?: string[] }
+      ctx: SetContext
     ) {
       return handler.set(cacheKey, value, ctx)
     }

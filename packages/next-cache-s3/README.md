@@ -107,7 +107,7 @@ export default createRouteHandler({ storage })
 cacheHandler: require.resolve('./cache-handlers/route.mjs'),
 ```
 
-It takes `storage`, `buildId` (from Next by default), `lruSize`, `compress`, `readableData` and `tags`, as above. Entries carry the tags of every `use cache` function in the render as well as the route's path tags, and `fetch` entries their own tags and the page's, so `revalidateTag` and `revalidatePath` apply to them through the same manifest. Keys are hashed, since they hold the whole pathname.
+It takes `storage`, `buildId` (from Next by default), `lruSize`, `compress`, `readableKeys`, `readableData` and `tags`, as above, with `readableKeys` showing the route's pathname or the fetch's URL. Entries carry the tags of every `use cache` function in the render as well as the route's path tags, and `fetch` entries their own tags and the page's, so `revalidateTag` and `revalidatePath` apply to them through the same manifest. Keys are hashed by default, since they hold the whole pathname.
 
 Only routes that are static get stored: a render that reads `cookies()`, `headers()`, `connection()` or uncached data stores an empty shell instead. `export const ensureStatic = 'navigation'` turns those into build errors.
 
