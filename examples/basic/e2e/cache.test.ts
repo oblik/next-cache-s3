@@ -1,6 +1,8 @@
-import { describe, expect, inject, it } from 'vitest'
+import { readdir } from 'node:fs/promises'
+import { describe, expect, inject, it, vi } from 'vitest'
 
 const baseUrl = inject('baseUrl')
+const buildDir = inject('buildDir')
 
 async function fetchPage(id: string) {
   const response = await fetch(`${baseUrl}/e2e/${id}`)
@@ -107,5 +109,31 @@ describe('route cache', () => {
     const second = await getValue(id)
     expect(second).not.toBe(first)
     expect(await getValue(id)).toBe(second)
+  })
+})
+
+// The example's handlers use `readableKeys`, which parse Next's keys, so this
+// catches a Next release changing their shape for any kind of entry.
+it('names entries of every kind readably', async () => {
+  await getValue('names')
+  await getValue('static/names')
+  for (const path of ['prerendered', 'fetch']) {
+    expect((await fetch(`${baseUrl}/e2e/${path}`)).status).toBe(200)
+  }
+
+  const expected = [
+    /^default\/.*app\/e2e\/\[id\]\/page\/\w{6}-names-\w{8}\.json$/,
+    /^route-cache\/APP_PAGE\/e2e-static-names-\w{8}\.json$/,
+    /^route-cache\/APP_ROUTE\/e2e-prerendered-\w{8}\.json$/,
+    /^route-cache\/FETCH\/http-localhost-\d+-e2e-random-\w{8}\.json$/,
+  ]
+  // `use cache` entries are written in the background.
+  await vi.waitFor(async () => {
+    const files = await readdir(buildDir, { recursive: true })
+    expect(files).toEqual(
+      expect.arrayContaining(
+        expected.map((name) => expect.stringMatching(name))
+      )
+    )
   })
 })
