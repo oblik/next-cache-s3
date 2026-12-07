@@ -73,7 +73,11 @@ Handlers sharing a storage instance also share one tags manifest in memory, so c
 | `expireMs` | 1000 | How long the manifest is used at all, before a refresh blocks. |
 | `retentionMs` | 30 days | How long expired tags are kept. Entries older than this are a miss, so it caps `cacheLife`. |
 
-`new S3Storage({ bucket, region?, prefix?, client? })`: `prefix` lets several apps share a bucket, and `client` takes a preconfigured `S3Client`, e.g. for an S3-compatible endpoint that supports conditional writes.
+`new S3Storage({ bucket, region?, prefix?, client?, timeoutMs? })`:
+
+- `prefix` lets several apps share a bucket.
+- `client` takes a preconfigured `S3Client`, e.g. for an S3-compatible endpoint that supports conditional writes.
+- `timeoutMs` (default 2000) is the deadline for each get or put, after which it becomes a cache miss or a skipped write. S3 normally answers in tens of milliseconds, so a cache read taking seconds has already failed, while 2 s still covers a cold start and one retry.
 
 Set `NEXT_CACHE_S3_DEBUG=true` to log handler activity.
 
