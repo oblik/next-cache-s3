@@ -25,7 +25,7 @@ import { FsStorage, S3Storage } from 'next-cache-s3'
 
 export const storage = process.env.CACHE_BUCKET
   ? new S3Storage({ bucket: process.env.CACHE_BUCKET, region: 'eu-west-1' })
-  : new FsStorage({ dir: '.next/cache/handler' })
+  : new FsStorage({ dir: '.next/cache/handler', readable: true })
 ```
 
 ```js
@@ -59,8 +59,6 @@ Handlers sharing a storage instance also share one tags manifest in memory, so c
 | `buildId` | from Next | Only a workaround, in case a Next release breaks reading it. |
 | `memorySize` | 50 MB | Size in bytes of the in-memory LRU in front of storage, per instance. Its hits are still checked against the shared tags. `0` disables it. |
 | `memoryOnly` | `false` | Keeps entries in memory only, for cheap loaders. See [Memory-only handlers](#memory-only-handlers). |
-| `readableKeys` | `false` | Paths show the source file and arguments (or, in the route cache, the pathname or URL) instead of a hash, for browsing storage while debugging. Arguments end up in object names, e.g. in bucket listings and access logs. |
-| `readableData` | `false` | Stores entries as indented JSON with the key and the RSC rows parsed, so they can be read while debugging locally. Entries are otherwise Brotli-compressed, so this makes them several times larger. |
 | `tags` | see below | Tags manifest timings, applied by the first handler created for a storage instance. |
 | `sticky` | `false` | Experimental. Keeps entries across deploys for a warm start. See [Sticky handlers](#sticky-handlers). |
 
@@ -72,11 +70,19 @@ Handlers sharing a storage instance also share one tags manifest in memory, so c
 | `expireMs` | 1000 | How long a copy is used at all, e.g. after an idle period, before a request waits for a fresh one. |
 | `retentionMs` | 30 days | How long expired tags are kept. Entries older than this are a miss, so it caps `cacheLife`. |
 
-`new S3Storage({ bucket, region?, prefix?, client?, timeoutMs? })`:
+`new S3Storage({ bucket, region?, prefix?, client?, timeoutMs?, readable? })`:
 
 - `prefix` lets several apps share a bucket.
 - `client` takes a preconfigured `S3Client`, e.g. for an S3-compatible endpoint that supports conditional writes.
 - `timeoutMs` (default 2000) is the deadline for each get or put, after which it becomes a cache miss or a skipped write. S3 normally answers in tens of milliseconds, so a cache read taking seconds has already failed, while 2 s still covers a cold start and one retry.
+
+`new FsStorage({ dir, readable?, readDelay?, writeDelay? })` stores entries in a directory with the same semantics, for local use.
+
+With `readable: true`, either storage keeps entries readable, for browsing them while debugging, e.g. in a local production build. Paths show the `use cache` function's source file and arguments, or the route's pathname or fetch's URL, instead of a hash, and entries are indented JSON with the key and the RSC rows parsed instead of Brotli-compressed. Entries get several times larger and arguments end up in object names, e.g. in bucket listings and access logs, so it's meant for `FsStorage`:
+
+```js
+new FsStorage({ dir: '.next/cache/handler', readable: true })
+```
 
 Set `NEXT_CACHE_S3_DEBUG=true` to log handler activity.
 

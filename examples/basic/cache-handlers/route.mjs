@@ -3,6 +3,4 @@ import { storage } from './storage.mjs'
 
 export default createRouteHandler({
   storage,
-  readableKeys: true,
-  readableData: true,
 })

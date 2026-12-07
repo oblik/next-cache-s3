@@ -9,6 +9,8 @@ import type {
 export class MemoryStorage implements HandlerStorage {
   data = new Map<string, Buffer>()
 
+  constructor(readonly readable = false) {}
+
   get = vi.fn(async (key: string): Promise<StorageObject | null> => {
     const body = this.data.get(key)
     return body ? { body, etag: etagOf(body) } : null

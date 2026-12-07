@@ -31,8 +31,6 @@ export interface HandlerOptions {
   buildId?: string
   memorySize: number
   sticky: boolean
-  readableKeys: boolean
-  readableData: boolean
   memoryOnly: boolean
 }
 
@@ -159,8 +157,8 @@ export class Handler implements CacheHandler {
 
     const { value, ...entry } = await deserialize<
       BufferedEntry['entry'] & { value: Buffer; key?: string }
-    >(object.body, this.options)
-    // Only there for whoever reads the file, with `readableData`.
+    >(object.body, !!this.storage.readable)
+    // Only there for whoever reads the file, with `readable` storage.
     delete entry.key
 
     const buffered = { entry, value }
@@ -206,11 +204,11 @@ export class Handler implements CacheHandler {
 
       const body = await serialize(
         {
-          ...(this.options.readableData && { key: cacheKey }),
+          ...(this.storage.readable && { key: cacheKey }),
           ...buffered.entry,
           value: buffered.value,
         },
-        this.options
+        !!this.storage.readable
       )
 
       await this.storage.put(filename, body)
@@ -269,14 +267,14 @@ export class Handler implements CacheHandler {
     // share across builds. Others stay under the build's prefix.
     const sticky = this.options.sticky && isDurableKey(cacheKey)
 
-    const id = this.options.readableKeys
+    const id = this.storage.readable
       ? readableKey(cacheKey)
       : createHash('md5').update(cacheKey).digest('hex')
     let filename = `${this.options.name}/${id}.json`
 
     // Under a prefix per build, so a lifecycle rule can expire old builds.
     if (!sticky) filename = `build/${buildId}/${filename}`
-    if (!this.options.readableData) filename += '.br'
+    if (!this.storage.readable) filename += '.br'
 
     return filename
   }

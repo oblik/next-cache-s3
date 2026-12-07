@@ -35,9 +35,12 @@ const page = {
  */
 function instance(
   data: Map<string, Buffer>,
-  options: Partial<CreateRouteHandlerOptions> = {}
+  {
+    readable,
+    ...options
+  }: Partial<CreateRouteHandlerOptions> & { readable?: boolean } = {}
 ) {
-  const storage = new MemoryStorage()
+  const storage = new MemoryStorage(readable)
   storage.data = data
   const Class = createRouteHandler({ storage, buildId: '1', ...options })
   return new Class({ revalidatedTags: [], _requestHeaders: {} })
@@ -51,7 +54,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it.each([{}, { readableData: true }])(
+it.each([{}, { readable: true }])(
   'reads back a page another instance wrote, with %o',
   async (options) => {
     const data = new Map<string, Buffer>()

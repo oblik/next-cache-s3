@@ -4,6 +4,7 @@ import { dirname, join, resolve } from 'node:path'
 import type {
   HandlerStorage,
   StorageObject,
+  StorageOptions,
   StoragePutOptions,
 } from './types.js'
 import { createLogger, delay, IS_DEBUG } from './utils/debug.js'
@@ -11,7 +12,7 @@ import { isErrno } from './utils/isErrno.js'
 
 const TMP_SUFFIX = '.tmp'
 
-export interface FsStorageOptions {
+export interface FsStorageOptions extends StorageOptions {
   /** Resolved against the current working directory. */
   dir: string
   /**
@@ -38,11 +39,13 @@ export interface FsDelay {
 export class FsStorage implements HandlerStorage {
   protected log = createLogger('FsStorage')
 
+  readonly readable: boolean
   protected root: string
   protected readDelay: FsDelay | false
   protected writeDelay: FsDelay | false
 
   constructor(options: FsStorageOptions) {
+    this.readable = options.readable ?? false
     this.root = resolve(options.dir)
     this.readDelay =
       options.readDelay ?? (IS_DEBUG && { time: 150, jitter: 50 })

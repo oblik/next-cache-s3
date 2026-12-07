@@ -11,7 +11,7 @@ A shared S3 cache for Next.js 16 [`use cache`](https://nextjs.org/docs/app/api-r
 - **Cheap hits.** An in-memory LRU sits in front of S3 and is still checked against the shared tags, so it's as fresh as storage. Memory-only handlers do the same for loaders that aren't worth a round trip.
 - **The route cache too.** Static pages and cached `fetch`es share the bucket and the tags. Next's own check only sees revalidations on the instance that ran them; this one sees them all.
 - **Warm deploys.** Sticky handlers keep `use cache` entries across deploys, keyed by a hash of each function's code, so a new build reuses an entry only if it would render the same one.
-- **No black box.** With `readableKeys` and `readableData`, each entry is a file named after its function and arguments, or its page's path, holding indented JSON with the RSC rows parsed. Run a local production build and see exactly what gets cached, with its tags and timings.
+- **No black box.** With `readable` storage, each entry is a file named after its function and arguments, or its page's path, holding indented JSON with the RSC rows parsed. Run a local production build and see exactly what gets cached, with its tags and timings.
 - **Works locally.** A filesystem backend with the same semantics as S3, conditional writes included.
 
 ## Checked daily against the latest Next

@@ -37,8 +37,11 @@ async function read(handler: Handler, key = 'key') {
   return { ...entry, value }
 }
 
-function setup(options: Partial<CreateHandlerOptions> = {}) {
-  const storage = new MemoryStorage()
+function setup({
+  readable,
+  ...options
+}: Partial<CreateHandlerOptions> & { readable?: boolean } = {}) {
+  const storage = new MemoryStorage(readable)
   const handler = createHandler({
     name: 'default',
     storage,
@@ -56,7 +59,7 @@ function otherInstance(
   storage: MemoryStorage,
   options: Partial<CreateHandlerOptions> = {}
 ) {
-  const otherStorage = new MemoryStorage()
+  const otherStorage = new MemoryStorage(storage.readable)
   otherStorage.data = storage.data
   return createHandler({
     name: 'default',
@@ -92,7 +95,7 @@ afterEach(() => {
 })
 
 // Binary bytes catch an encoding that only works for text.
-it.each([{}, { readableKeys: true, readableData: true }])(
+it.each([{}, { readable: true }])(
   'reads back what another instance wrote, until expire, with %o',
   async (options) => {
     const { storage, handler } = setup(options)
@@ -101,7 +104,7 @@ it.each([{}, { readableKeys: true, readableData: true }])(
       'key',
       cacheEntry().then((e) => ({ ...e, value: streamFromBuffer(bytes) }))
     )
-    const other = otherInstance(storage, options)
+    const other = otherInstance(storage)
 
     vi.advanceTimersByTime(61 * SECOND)
     const entry = await other.get('key')
@@ -125,8 +128,8 @@ it('stores UTF-8 Buffers as text', async () => {
   })
 })
 
-it('stores RSC rows as parsed JSON with readableData, losslessly', async () => {
-  const { storage, handler } = setup({ readableData: true })
+it('stores RSC rows as parsed JSON with readable storage, losslessly', async () => {
+  const { storage, handler } = setup({ readable: true })
   // A text row spanning lines, a hint, and JSON that doesn't re-serialize the
   // same (`1.0`), which must all come back byte for byte.
   const value =
@@ -138,11 +141,7 @@ it('stores RSC rows as parsed JSON with readableData, losslessly', async () => {
     '3',
     { ok: true },
   ])
-  expect(
-    await read(otherInstance(storage, { readableData: true }))
-  ).toMatchObject({
-    value,
-  })
+  expect(await read(otherInstance(storage))).toMatchObject({ value })
 })
 
 it('gives every get waiting on a set the whole value', async () => {

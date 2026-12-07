@@ -8,6 +8,13 @@
  * equality, never parsed.
  */
 export interface HandlerStorage {
+  /**
+   * Has handlers store entries readably, for browsing storage while
+   * debugging, e.g. in a local production build. See `readable` in
+   * {@link StorageOptions}.
+   */
+  readonly readable?: boolean
+
   /** `null` when the key doesn't exist. */
   get(key: string): Promise<StorageObject | null>
 
@@ -21,6 +28,21 @@ export interface HandlerStorage {
     body: Buffer,
     options?: StoragePutOptions
   ): Promise<{ etag: string } | 'precondition-failed'>
+}
+
+/** Options shared by the built-in storages. */
+export interface StorageOptions {
+  /**
+   * Stores entries readably, for browsing storage while debugging: under
+   * paths that show their `use cache` function's source file and arguments,
+   * or their route's pathname or fetch's URL, instead of a hash, as indented
+   * JSON with the RSC rows parsed instead of Brotli-compressed. Entries get
+   * several times larger, and arguments end up in object names, e.g. in bucket
+   * listings and access logs. Changes storage keys, so all instances must
+   * agree on it.
+   * @default false
+   */
+  readable?: boolean
 }
 
 export interface StorageObject {

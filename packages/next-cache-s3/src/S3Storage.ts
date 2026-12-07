@@ -7,11 +7,12 @@ import {
 import type {
   HandlerStorage,
   StorageObject,
+  StorageOptions,
   StoragePutOptions,
 } from './types.js'
 import { createLogger } from './utils/debug.js'
 
-export interface S3StorageOptions {
+export interface S3StorageOptions extends StorageOptions {
   bucket: string
   /** Ignored when `client` is given. */
   region?: string
@@ -44,12 +45,14 @@ export interface S3StorageOptions {
  */
 export class S3Storage implements HandlerStorage {
   protected log = createLogger('S3Storage')
+  readonly readable: boolean
   protected client: S3Client
   protected bucket: string
   protected prefix: string
   protected timeoutMs: number
 
   constructor(options: S3StorageOptions) {
+    this.readable = options.readable ?? false
     this.bucket = options.bucket
     this.prefix = options.prefix ?? ''
     this.timeoutMs = options.timeoutMs ?? 2000

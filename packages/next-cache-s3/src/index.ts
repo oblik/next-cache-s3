@@ -11,5 +11,6 @@ export type { TagsManagerOptions } from './TagsManager.js'
 export type {
   HandlerStorage,
   StorageObject,
+  StorageOptions,
   StoragePutOptions,
 } from './types.js'

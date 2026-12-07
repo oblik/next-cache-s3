@@ -43,8 +43,6 @@ interface RouteEntry {
 export interface RouteHandlerOptions {
   buildId?: string
   memorySize: number
-  readableKeys: boolean
-  readableData: boolean
 }
 
 // Where Next keeps the tags of a page or route handler entry.
@@ -172,7 +170,10 @@ export class RouteHandler {
     const object = await this.storage.get(filename)
     if (!object) return undefined
 
-    const entry = await deserialize<RouteEntry>(object.body, this.options)
+    const entry = await deserialize<RouteEntry>(
+      object.body,
+      !!this.storage.readable
+    )
     // Stored as an object, since JSON has no `Map`.
     const { value } = entry
     if ('segmentData' in value && value.segmentData) {
@@ -204,7 +205,7 @@ export class RouteHandler {
 
       const body = await serialize(
         {
-          ...(this.options.readableData && { key: cacheKey }),
+          ...(this.storage.readable && { key: cacheKey }),
           ...entry,
           value:
             'segmentData' in value && value.segmentData
@@ -214,7 +215,7 @@ export class RouteHandler {
                 }
               : value,
         },
-        this.options
+        !!this.storage.readable
       )
 
       this.lruCache?.set(filename, { entry, size: body.byteLength })
@@ -243,11 +244,11 @@ export class RouteHandler {
 
     // Hashed, since keys hold the whole pathname, which can be longer than
     // object names allow (255 bytes per segment on filesystems, 1024 on S3).
-    const id = this.options.readableKeys
+    const id = this.storage.readable
       ? readableRouteKey(cacheKey, fetchUrl)
       : createHash('md5').update(cacheKey).digest('hex')
     let filename = `build/${buildId}/route-cache/${id}.json`
-    if (!this.options.readableData) filename += '.br'
+    if (!this.storage.readable) filename += '.br'
     return filename
   }
 }

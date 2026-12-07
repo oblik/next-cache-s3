@@ -7,4 +7,4 @@ export const storage = process.env.CACHE_S3_BUCKET
       bucket: process.env.CACHE_S3_BUCKET,
       region: process.env.CACHE_S3_REGION,
     })
-  : new FsStorage({ dir: '.next/cache/handler' })
+  : new FsStorage({ dir: '.next/cache/handler', readable: true })

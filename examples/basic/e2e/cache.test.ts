@@ -117,8 +117,8 @@ describe('route cache', () => {
   })
 })
 
-// The example's handlers use `readableKeys`, which parse Next's keys, so this
-// catches a Next release changing their shape for any kind of entry.
+// The example's local storage is `readable`, so its paths come from parsing
+// Next's keys, and this catches a Next release changing their shape for any kind of entry.
 it('names entries of every kind readably', async () => {
   await getValue('names')
   await getValue('static/names')

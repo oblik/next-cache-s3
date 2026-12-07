@@ -35,22 +35,6 @@ export interface BaseHandlerOptions {
    */
   memorySize?: number
   /**
-   * Stores entries under readable paths instead of hashes: the function's
-   * source file and arguments for `use cache` entries, the pathname or URL
-   * for route and `fetch` entries. Handy for browsing a bucket while
-   * debugging, but those values end up in object names, bucket listings and
-   * access logs. Changes storage keys, so all instances must agree on it.
-   * @default false
-   */
-  readableKeys?: boolean
-  /**
-   * Stores entries as indented JSON with the RSC rows parsed, so they can be
-   * read while debugging locally, e.g. with `FsStorage`. Entries are otherwise
-   * Brotli-compressed, so this makes them several times larger.
-   * @default false
-   */
-  readableData?: boolean
-  /**
    * Timings of the shared tags manifest. Only the first handler created for a
    * storage instance applies them, since they share the manifest.
    */
@@ -109,8 +93,6 @@ export function createHandler(options: CreateHandlerOptions): Handler {
     buildId: options.buildId,
     memorySize,
     sticky: options.sticky ?? false,
-    readableKeys: options.readableKeys ?? false,
-    readableData: options.readableData ?? false,
     memoryOnly,
   })
 }
@@ -131,8 +113,6 @@ export function createRouteHandler(options: CreateRouteHandlerOptions) {
     {
       buildId: options.buildId,
       memorySize: options.memorySize ?? DEFAULT_MEMORY_SIZE,
-      readableKeys: options.readableKeys ?? false,
-      readableData: options.readableData ?? false,
     }
   )
   return routeHandlerClass(handler)
