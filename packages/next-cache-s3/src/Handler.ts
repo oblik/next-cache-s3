@@ -10,7 +10,7 @@ import {
   type TagsManifest,
 } from './TagsManager.js'
 import type { HandlerStorage } from './types.js'
-import { currentBuildId } from './utils/buildId.js'
+import { currentBuildId, isDurableKey } from './utils/buildId.js'
 import { createLogger, type Logger } from './utils/debug.js'
 import { LRUCache } from './utils/LRUCache.js'
 import { readableKey } from './utils/readableKey.js'
@@ -265,10 +265,9 @@ export class Handler implements CacheHandler {
     // making every one a miss.
     const buildId = (this.options.buildId ??= currentBuildId())
 
-    // Next puts the build ID in the key, so leaving it out keeps keys the same
-    // across deploys. The function ID part still depends on `.next/cache`, so
-    // they differ between build machines.
-    if (this.options.sticky) cacheKey = cacheKey.replace(buildId, '')
+    // Durable keys change exactly when the entry could, so they're safe to
+    // share across builds. Others stay under the build's prefix.
+    const sticky = this.options.sticky && isDurableKey(cacheKey)
 
     const id = this.options.readableKeys
       ? readableKey(cacheKey)
@@ -276,7 +275,7 @@ export class Handler implements CacheHandler {
     let filename = `${this.options.name}/${id}.json`
 
     // Under a prefix per build, so a lifecycle rule can expire old builds.
-    if (!this.options.sticky) filename = `build/${buildId}/${filename}`
+    if (!sticky) filename = `build/${buildId}/${filename}`
     if (!this.options.readableData) filename += '.br'
 
     return filename

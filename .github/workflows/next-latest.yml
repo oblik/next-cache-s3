@@ -1,6 +1,6 @@
-# Runs the checks against the latest Next release, mainly because the handler
-# reads the build ID through an internal `next/dist` import (see
-# `packages/next-cache-s3/src/utils/buildId.ts`), which any release can break.
+# Runs the checks against the latest Next release, mainly for the e2e tests,
+# which guard what the handler relies on beyond Next's public API and any
+# release can break (see the top of `examples/basic/e2e/cache.test.ts`).
 # Nothing is committed: a failed run is the notification, which GitHub emails
 # to whoever last changed the schedule.
 name: Next latest

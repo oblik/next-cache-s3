@@ -76,11 +76,14 @@ function slugWithHash(text: string, cacheKey: string): string {
 }
 
 // Next encodes the key as `[functionId, args, implementation]`, where the
-// last part holds the build ID. It may append suffixes, e.g. for root params,
-// or encode binary arguments differently, so fall back to the key as is.
+// last part holds the build ID or a hash of the code. It may append suffixes,
+// e.g. a hash of the env vars the function reads, or encode binary arguments
+// differently, so fall back to the key as is.
 function parseKey(cacheKey: string): [string | undefined, string] {
   try {
-    const parts: unknown = JSON.parse(cacheKey)
+    const parts: unknown = JSON.parse(
+      cacheKey.slice(0, cacheKey.lastIndexOf(']') + 1)
+    )
     if (Array.isArray(parts) && typeof parts[0] === 'string') {
       return [parts[0], JSON.stringify(parts[1] ?? '')]
     }

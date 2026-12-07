@@ -5,7 +5,3 @@
 ## Next
 
 - **CI.** GitHub Actions running `pnpm check` on every push and PR, and `pnpm check:e2e` on `main`.
-
-## Later
-
-- **Sticky handlers.** Keys vary across build machines because the function ID part depends on `.next/cache`. Try `deploymentId`; otherwise key on arguments only.

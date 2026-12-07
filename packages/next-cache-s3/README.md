@@ -62,7 +62,7 @@ Handlers sharing a storage instance also share one tags manifest in memory, so c
 | `readableKeys` | `false` | Paths show the source file and arguments (or, in the route cache, the pathname or URL) instead of a hash, for browsing storage while debugging. Arguments end up in object names, e.g. in bucket listings and access logs. |
 | `readableData` | `false` | Stores entries as indented JSON with the key and the RSC rows parsed, so they can be read while debugging locally. Entries are otherwise Brotli-compressed, so this makes them several times larger. |
 | `tags` | see below | Tags manifest timings, applied by the first handler created for a storage instance. |
-| `sticky` | `false` | Experimental. Keeps entries across deploys for a warm start, but keys still differ between build machines. |
+| `sticky` | `false` | Experimental. Keeps entries across deploys for a warm start. See [Sticky handlers](#sticky-handlers). |
 
 `tags`:
 
@@ -91,6 +91,16 @@ export default createHandler({ name: 'memory', storage, memoryOnly: true })
 
 Then add it to `cacheHandlers` as `memory` and use it with `'use cache: memory'`.
 
+### Sticky handlers
+
+With `sticky: true`, entries outlive the build that rendered them, so a deploy starts with a warm cache. It relies on Next's `experimental.durableUseCacheEntries` (Next 16.5+, on by default for Turbopack builds), which keys each entry by a hash of the function's code and what it imports, the Next version and the env vars it reads, rather than by build. A new build reuses an entry only if it would render the same one. Entries Next still keys by build, e.g. with webpack or in `next dev`, stay per build, and a warning says so.
+
+Function IDs in those keys are salted with Next's encryption key, which is random per build unless `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` is set. Set it to the same value for every build, or no entry is ever reused.
+
+The option throws on Next versions older than 16.5. It also works for the `default` handler, so every `use cache` entry, cached components included, carries over.
+
+The route cache can't be sticky. Its pages hold the build ID, which Next's client checks to fall back to a full page load on a mismatch, and reference the build's own JS and CSS. Static routes are rendered again by every `next build` anyway, and with sticky `use cache` entries that's cheap.
+
 ### Route cache
 
 Next stores the HTML and RSC of fully static routes, including ones prerendered on demand, in a separate route cache, along with cached `fetch` responses. Without a `cacheHandler`, each instance keeps it on its own disk, so set one up to share it too:
@@ -108,7 +118,7 @@ export default createRouteHandler({ storage })
 cacheHandler: require.resolve('./cache-handlers/route.mjs'),
 ```
 
-It takes the same options as `createHandler`, except `name`, `memoryOnly` and `sticky`. Entries carry the tags of every `use cache` function in the render as well as the route's path tags, and `fetch` entries their own tags and the page's, so `revalidateTag` and `revalidatePath` apply to them through the same manifest. Keys are hashed by default, since they hold the whole pathname.
+It takes the same options as `createHandler`, except `name`, `memoryOnly` and `sticky` (see [Sticky handlers](#sticky-handlers)). Entries carry the tags of every `use cache` function in the render as well as the route's path tags, and `fetch` entries their own tags and the page's, so `revalidateTag` and `revalidatePath` apply to them through the same manifest. Keys are hashed by default, since they hold the whole pathname.
 
 Only routes that are static get stored: a render that reads `cookies()`, `headers()`, `connection()` or uncached data stores an empty shell instead. `export const ensureStatic = 'navigation'` turns those into build errors.
 
@@ -121,7 +131,7 @@ Only routes that are static get stored: a render that reads `cookies()`, `header
 ## S3 setup
 
 - Permissions: `s3:GetObject` and `s3:PutObject` on the objects, and `s3:ListBucket` on the bucket, so that a missing object is a 404 rather than a 403.
-- Entries are stored under `build/<build ID>/` and never deleted, so add a lifecycle rule that expires that prefix after a while.
+- Entries are stored under `build/<build ID>/` and never deleted, so add a lifecycle rule that expires that prefix after a while. Sticky handlers store theirs under `<name>/` instead, where entries from older code are never read again; entries older than the tags' `retentionMs` are a miss anyway, so a lifecycle rule expiring objects older than that only clears garbage.
 
 ## License
 

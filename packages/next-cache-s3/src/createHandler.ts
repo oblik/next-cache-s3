@@ -72,10 +72,15 @@ export interface CreateHandlerOptions extends BaseHandlerOptions {
    */
   memoryOnly?: boolean
   /**
-   * Keeps entries across deploys by leaving the build ID out of storage keys,
-   * so a new build starts with a warm cache. A new build can then serve
-   * entries an older one rendered, until they're revalidated or expire.
-   * @experimental Keys still differ between build machines.
+   * Keeps entries across deploys, so a new build starts with a warm cache.
+   * Builds on Next's `experimental.durableUseCacheEntries` (Next 16.5+, on by
+   * default in Turbopack production builds), which keys entries by a hash of
+   * the function's code, the Next version and the env vars it reads instead of
+   * by build, so an entry is reused only by builds that would produce the same
+   * one. Entries Next keys by build, e.g. in webpack builds or `next dev`,
+   * stay per build. Throws on older Next versions, on the first entry.
+   * @experimental Like the Next feature it relies on. The e2e tests check
+   * that Next still makes durable keys, so run them on every Next upgrade.
    * @default false
    */
   sticky?: boolean

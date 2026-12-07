@@ -1,7 +1,12 @@
+// Besides the handler's behavior, these tests and `setup.ts` guard what it
+// relies on beyond Next's public API, which any release can break: reading the
+// build ID through a `next/dist` import, the shape of Next's cache keys, and
+// the experimental durable keys that `sticky` needs.
 import { readdir } from 'node:fs/promises'
 import { describe, expect, inject, it, vi } from 'vitest'
 
 const baseUrl = inject('baseUrl')
+const cacheDir = inject('cacheDir')
 const buildDir = inject('buildDir')
 
 async function fetchPage(id: string) {
@@ -136,4 +141,19 @@ it('names entries of every kind readably', async () => {
       )
     )
   })
+})
+
+// `sticky` relies on Next's experimental durable keys, so this catches a Next
+// release dropping or changing them.
+it('stores sticky entries outside the build', async () => {
+  expect((await fetch(baseUrl)).status).toBe(200)
+  await vi.waitFor(
+    async () => {
+      const files = await readdir(`${cacheDir}/sticky`, { recursive: true })
+      expect(files).toContainEqual(
+        expect.stringMatching(/getStickyData\/.*\.json$/)
+      )
+    },
+    { timeout: 5000 }
+  )
 })
