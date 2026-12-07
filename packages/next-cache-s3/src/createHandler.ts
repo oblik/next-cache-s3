@@ -7,105 +7,118 @@ import {
 } from './TagsManager.js'
 import type { HandlerStorage } from './types.js'
 
-export interface CreateHandlerOptions {
-  /** Namespaces the handler's entries in storage. Use the `cacheHandlers` key. */
-  name: string
+/** Options shared by {@link createHandler} and {@link createRouteHandler}. */
+export interface BaseHandlerOptions {
   /**
-   * Handlers that share a storage **instance** also share one tags manifest
-   * in memory, so a `revalidateTag` writes it once. Create the storage in a
-   * module that all handler files import, rather than once per handler file.
+   * Where entries and the tags manifest live: `S3Storage` in production,
+   * `FsStorage` locally, or your own `HandlerStorage`.
+   *
+   * Pass the same **instance** to every handler, created in a module they all
+   * import. Handlers sharing an instance share one tags manifest in memory, so
+   * a `revalidateTag` reads and writes it once instead of once per handler.
    */
   storage: HandlerStorage
   /**
-   * Defaults to the build ID Next renders with, read from its internals on
-   * each call. Only needed as a workaround if a Next release breaks that.
+   * Prefixes storage keys, so a deploy never serves entries rendered by an
+   * older build. Leave it unset unless a Next release breaks reading it.
+   * @default the build ID Next is running with
    */
   buildId?: string
   /**
-   * In-memory LRU size in bytes, in front of storage. `0` disables it, which
-   * isn't allowed with `persist: false`.
+   * Size in bytes of the in-memory LRU cache in front of storage, per
+   * instance. Hits skip the storage round trip and deserialization, and are
+   * still checked against the shared tags, so they're as fresh as storage.
+   *
+   * Lower it if the server is short on memory. `0` disables it, e.g. to
+   * debug storage behavior.
+   * @default 52_428_800 (50 MB), like Next's `cacheMaxMemorySize`
    */
-  lruSize?: number
+  memorySize?: number
   /**
-   * `false` keeps entries only in the LRU, for cheap loaders not worth a
-   * storage round trip. Tags are still shared through `storage`, so
-   * `revalidateTag` still reaches every instance.
+   * Brotli-compresses entries in storage. Trades CPU on every storage read and
+   * write for smaller objects, which helps with large pages and slow or
+   * metered storage. Memory hits aren't affected.
+   * @default false
    */
-  persist?: boolean
-  /**
-   * Keeps entries across builds by leaving the build ID out of storage keys.
-   * @experimental Keys still differ between build machines.
-   */
-  sticky?: boolean
-  /** Brotli-compresses entries in storage. */
   compress?: boolean
   /**
-   * Stores entries under paths that show their source file and arguments
-   * rather than a hash. Arguments end up in object names. Changes storage
-   * keys, so every instance must agree on it.
+   * Stores entries under readable paths instead of hashes: the function's
+   * source file and arguments for `use cache` entries, the pathname or URL
+   * for route and `fetch` entries. Handy for browsing a bucket while
+   * debugging, but those values end up in object names, bucket listings and
+   * access logs. Changes storage keys, so all instances must agree on it.
+   * @default false
    */
   readableKeys?: boolean
   /**
-   * Stores entries as indented JSON with the key and the RSC rows parsed, so
-   * they can be inspected while debugging locally. It doubles their size, and
-   * only works without `compress`, which would make them unreadable as text.
+   * Stores entries as indented JSON with the RSC rows parsed, so they can be
+   * read while debugging locally, e.g. with `FsStorage`. Doubles their size,
+   * and is pointless with `compress`, which makes them unreadable anyway.
+   * @default false
    */
   readableData?: boolean
   /**
-   * Tags manifest timings. Applied by the first handler created for a storage
-   * instance, since the manifest is shared.
+   * Timings of the shared tags manifest. Only the first handler created for a
+   * storage instance applies them, since they share the manifest.
    */
   tags?: Partial<TagsManagerOptions>
 }
 
+export interface CreateHandlerOptions extends BaseHandlerOptions {
+  /**
+   * Namespaces the handler's entries in storage. Use its `cacheHandlers` key,
+   * e.g. `default` or `remote`.
+   */
+  name: string
+  /**
+   * Keeps entries only in memory, never in storage. For cheap loaders that
+   * aren't worth a storage round trip, registered as a second handler and
+   * used with `'use cache: <name>'`. `revalidateTag` still reaches them on
+   * every instance through the shared tags. Needs a `memorySize`.
+   * @default false
+   */
+  memoryOnly?: boolean
+  /**
+   * Keeps entries across deploys by leaving the build ID out of storage keys,
+   * so a new build starts with a warm cache. A new build can then serve
+   * entries an older one rendered, until they're revalidated or expire.
+   * @experimental Keys still differ between build machines.
+   * @default false
+   */
+  sticky?: boolean
+}
+
 // Same as Next's `cacheMaxMemorySize` default.
-const DEFAULT_LRU_SIZE = 50 * 1024 * 1024
+const DEFAULT_MEMORY_SIZE = 50 * 1024 * 1024
 
 // Keyed by storage, so that handlers sharing a storage instance share the
 // manifest too, without the module having to hold a single global manager.
 const tagsManagers = new WeakMap<HandlerStorage, TagsManager>()
 
 export function createHandler(options: CreateHandlerOptions): Handler {
-  const { storage, persist = true, lruSize = DEFAULT_LRU_SIZE } = options
+  const {
+    storage,
+    memoryOnly = false,
+    memorySize = DEFAULT_MEMORY_SIZE,
+  } = options
 
-  if (!persist && !lruSize) {
-    throw new Error('next-cache-s3: `persist: false` needs an `lruSize`')
+  if (memoryOnly && !memorySize) {
+    throw new Error('next-cache-s3: `memoryOnly` needs a `memorySize`')
   }
 
   return new Handler(storage, tagsManagerFor(storage, options.tags), {
     name: options.name,
     buildId: options.buildId,
-    lruSize,
+    memorySize,
     sticky: options.sticky ?? false,
     compress: options.compress ?? false,
     readableKeys: options.readableKeys ?? false,
     readableData: options.readableData ?? false,
-    persist,
+    memoryOnly,
   })
 }
 
-export interface CreateRouteHandlerOptions {
-  /**
-   * Share the instance with the `use cache` handlers, so that they all share
-   * one tags manifest in memory.
-   */
-  storage: HandlerStorage
-  /**
-   * Defaults to the build ID Next renders with, or the one in `.next/BUILD_ID`
-   * outside a render. Only needed as a workaround if a Next release breaks that.
-   */
-  buildId?: string
-  /** In-memory LRU size in bytes, in front of storage. `0` disables it. */
-  lruSize?: number
-  /** Brotli-compresses entries in storage. */
-  compress?: boolean
-  /** Paths show the route's pathname or the fetch's URL instead of a hash. */
-  readableKeys?: boolean
-  /** Stores entries as indented JSON with the RSC rows parsed. */
-  readableData?: boolean
-  /** See {@link CreateHandlerOptions.tags}. */
-  tags?: Partial<TagsManagerOptions>
-}
+export type CreateRouteHandlerOptions = BaseHandlerOptions
 
 /**
  * Creates a class to export from the file that the `cacheHandler` option
@@ -120,7 +133,7 @@ export function createRouteHandler(options: CreateRouteHandlerOptions) {
     tagsManagerFor(storage, options.tags),
     {
       buildId: options.buildId,
-      lruSize: options.lruSize ?? DEFAULT_LRU_SIZE,
+      memorySize: options.memorySize ?? DEFAULT_MEMORY_SIZE,
       compress: options.compress ?? false,
       readableKeys: options.readableKeys ?? false,
       readableData: options.readableData ?? false,

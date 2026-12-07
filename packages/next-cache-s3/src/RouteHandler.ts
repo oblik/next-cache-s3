@@ -42,7 +42,7 @@ interface RouteEntry {
 
 export interface RouteHandlerOptions {
   buildId?: string
-  lruSize: number
+  memorySize: number
   compress: boolean
   readableKeys: boolean
   readableData: boolean
@@ -79,9 +79,9 @@ export class RouteHandler {
   ) {
     this.log = createLogger('RouteHandler')
 
-    if (options.lruSize) {
+    if (options.memorySize) {
       this.lruCache = new LRUCache(
-        options.lruSize,
+        options.memorySize,
         (v, key) => v.size + key.length,
         this.log ? (k: string) => this.log?.(`LRU: ${k} evicted`) : undefined
       )

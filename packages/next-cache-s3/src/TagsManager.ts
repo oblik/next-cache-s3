@@ -11,17 +11,32 @@ export interface TagsManifest {
   }>
 }
 
+/**
+ * Each instance keeps a copy of the tags manifest and rereads it from storage
+ * to pick up other instances' revalidations. These trade how soon they're
+ * seen for how often storage is read.
+ */
 export interface TagsManagerOptions {
-  /** How long a loaded manifest is used before it's refreshed in the background. */
+  /**
+   * How long a copy is used before a request triggers a background refresh.
+   * Under traffic, other instances' revalidations apply within about this
+   * long, at the cost of one storage read per `staleMs` per instance.
+   * @default 500
+   */
   staleMs: number
-  /** How long a loaded manifest can be used at all, before a refresh blocks. */
+  /**
+   * How long a copy is used at all. Past this, e.g. after an idle period, a
+   * request waits for a fresh read, so it never serves entries against a
+   * long-outdated copy.
+   * @default 1000
+   */
   expireMs: number
   /**
-   * How long a tag stays in the manifest after both its `expiresAt` and
-   * `stalesAt` have passed, which keeps the manifest from growing forever.
-   * Entries older than this are a miss, since an entry created before its
-   * tag's expiry would otherwise become valid again once the tag is gone.
-   * `Infinity` keeps tags forever and never caps entries.
+   * How long a revalidated tag stays in the manifest, which keeps it from
+   * growing forever. Entries older than this are a miss, since their tags
+   * may no longer be in the manifest to invalidate them, so it caps
+   * `cacheLife`'s `expire`. `Infinity` keeps tags forever.
+   * @default 2_592_000_000 (30 days)
    */
   retentionMs: number
 }

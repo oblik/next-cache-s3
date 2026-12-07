@@ -61,7 +61,7 @@ function otherInstance(
     name: 'default',
     storage: otherStorage,
     buildId: '1',
-    lruSize: 0,
+    memorySize: 0,
     ...options,
   })
 }
@@ -149,7 +149,7 @@ it('stores RSC rows as parsed JSON with readableData, losslessly', async () => {
 })
 
 it('gives every get waiting on a set the whole value', async () => {
-  const { handler } = setup({ lruSize: 0 })
+  const { handler } = setup({ memorySize: 0 })
   let resolve!: (entry: CacheEntry) => void
   const setting = handler.set('key', new Promise((r) => (resolve = r)))
   const gets = [read(handler), read(handler)]
@@ -247,7 +247,7 @@ describe('failing open', () => {
   })
 
   it('treats storage errors as misses', async () => {
-    const { storage, handler } = setup({ lruSize: 0 })
+    const { storage, handler } = setup({ memorySize: 0 })
     storage.put.mockRejectedValueOnce(new Error('network'))
     storage.get.mockRejectedValueOnce(new Error('network'))
 
@@ -290,7 +290,7 @@ describe('failing open', () => {
 })
 
 it('keeps memory-only entries out of storage, honoring shared tags', async () => {
-  const { storage, handler } = setup({ persist: false })
+  const { storage, handler } = setup({ memoryOnly: true })
   await handler.refreshTags()
   await handler.set('key', cacheEntry({ tags: ['post'] }))
 

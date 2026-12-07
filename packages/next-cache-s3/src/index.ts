@@ -1,6 +1,7 @@
 export {
   createHandler,
   createRouteHandler,
+  type BaseHandlerOptions,
   type CreateHandlerOptions,
   type CreateRouteHandlerOptions,
 } from './createHandler.js'

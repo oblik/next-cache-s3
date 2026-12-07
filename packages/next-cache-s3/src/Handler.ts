@@ -29,12 +29,12 @@ type BufferedEntry = {
 export interface HandlerOptions {
   name: string
   buildId?: string
-  lruSize: number
+  memorySize: number
   sticky: boolean
   compress: boolean
   readableKeys: boolean
   readableData: boolean
-  persist: boolean
+  memoryOnly: boolean
 }
 
 export class Handler implements CacheHandler {
@@ -49,9 +49,9 @@ export class Handler implements CacheHandler {
   ) {
     this.log = createLogger(`Handler/${this.options.name}`)
 
-    if (this.options.lruSize) {
+    if (this.options.memorySize) {
       this.lruCache = new LRUCache(
-        this.options.lruSize,
+        this.options.memorySize,
         // Like Next's built-in handler, which also keeps empty values from
         // having a size of 0.
         // @see https://github.com/vercel/next.js/blob/v16.4.6/packages/next/src/server/lib/cache-handlers/default.ts
@@ -98,7 +98,7 @@ export class Handler implements CacheHandler {
         // this one, and a storage read is far cheaper than a render.
       }
 
-      if (!this.options.persist) return undefined
+      if (this.options.memoryOnly) return undefined
 
       const stored = await this.readFromStorage(filename)
       return stored && this.validEntry(filename, stored)
@@ -203,7 +203,7 @@ export class Handler implements CacheHandler {
       resolvePending(buffered)
       this.lruCache?.set(filename, buffered)
 
-      if (!this.options.persist) return
+      if (this.options.memoryOnly) return
 
       const body = await serialize(
         {

@@ -55,22 +55,22 @@ Handlers sharing a storage instance also share one tags manifest in memory, so c
 | Option | Default | Description |
 | --- | --- | --- |
 | `name` |  | Namespaces the handler's entries. Use its `cacheHandlers` key. |
-| `storage` |  | `S3Storage`, `FsStorage` or your own `HandlerStorage`. |
+| `storage` |  | `S3Storage`, `FsStorage` or your own `HandlerStorage`. Pass the same instance to every handler, so they share one tags manifest in memory. |
 | `buildId` | from Next | Only a workaround, in case a Next release breaks reading it. |
-| `lruSize` | 50 MB | In-memory LRU size in bytes. `0` disables it. |
-| `persist` | `true` | `false` keeps entries in the LRU only. See [Memory-only handlers](#memory-only-handlers). |
-| `compress` | `false` | Brotli-compresses entries in storage. |
-| `readableKeys` | `false` | Paths show the source file and arguments instead of a hash. Arguments end up in object names, e.g. in bucket listings and access logs. |
-| `readableData` | `false` | Stores entries as indented JSON with the key and the RSC rows parsed, so they can be inspected while debugging locally. It doubles their size, and only works without `compress`, which would make them unreadable as text. |
+| `memorySize` | 50 MB | Size in bytes of the in-memory LRU in front of storage, per instance. Its hits are still checked against the shared tags. `0` disables it. |
+| `memoryOnly` | `false` | Keeps entries in memory only, for cheap loaders. See [Memory-only handlers](#memory-only-handlers). |
+| `compress` | `false` | Brotli-compresses entries in storage, trading CPU on storage reads and writes for smaller objects. |
+| `readableKeys` | `false` | Paths show the source file and arguments (or, in the route cache, the pathname or URL) instead of a hash, for browsing storage while debugging. Arguments end up in object names, e.g. in bucket listings and access logs. |
+| `readableData` | `false` | Stores entries as indented JSON with the key and the RSC rows parsed, so they can be read while debugging locally. Doubles their size, and is pointless with `compress`. |
 | `tags` | see below | Tags manifest timings, applied by the first handler created for a storage instance. |
-| `sticky` | `false` | Experimental. Keeps entries across builds, but keys still differ between machines. |
+| `sticky` | `false` | Experimental. Keeps entries across deploys for a warm start, but keys still differ between build machines. |
 
 `tags`:
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `staleMs` | 500 | How long the manifest is used before it's refreshed in the background. |
-| `expireMs` | 1000 | How long the manifest is used at all, before a refresh blocks. |
+| `staleMs` | 500 | How long a copy of the manifest is used before it's refreshed in the background. Other instances' revalidations apply within about this long. |
+| `expireMs` | 1000 | How long a copy is used at all, e.g. after an idle period, before a request waits for a fresh one. |
 | `retentionMs` | 30 days | How long expired tags are kept. Entries older than this are a miss, so it caps `cacheLife`. |
 
 `new S3Storage({ bucket, region?, prefix?, client?, timeoutMs? })`:
@@ -83,11 +83,11 @@ Set `NEXT_CACHE_S3_DEBUG=true` to log handler activity.
 
 ### Memory-only handlers
 
-For cheap loaders that aren't worth a storage round trip, register a second handler with `persist: false`. Its entries never leave the LRU, but `revalidateTag` from any instance still applies to them. It needs an `lruSize`.
+For cheap loaders that aren't worth a storage round trip, register a second handler with `memoryOnly: true`. Its entries never leave the LRU, but `revalidateTag` from any instance still applies to them. It needs a `memorySize`.
 
 ```js
 // cache-handlers/memory.mjs
-export default createHandler({ name: 'memory', storage, persist: false })
+export default createHandler({ name: 'memory', storage, memoryOnly: true })
 ```
 
 Then add it to `cacheHandlers` as `memory` and use it with `'use cache: memory'`.
@@ -109,7 +109,7 @@ export default createRouteHandler({ storage })
 cacheHandler: require.resolve('./cache-handlers/route.mjs'),
 ```
 
-It takes `storage`, `buildId` (from Next by default), `lruSize`, `compress`, `readableKeys`, `readableData` and `tags`, as above, with `readableKeys` showing the route's pathname or the fetch's URL. Entries carry the tags of every `use cache` function in the render as well as the route's path tags, and `fetch` entries their own tags and the page's, so `revalidateTag` and `revalidatePath` apply to them through the same manifest. Keys are hashed by default, since they hold the whole pathname.
+It takes the same options as `createHandler`, except `name`, `memoryOnly` and `sticky`. Entries carry the tags of every `use cache` function in the render as well as the route's path tags, and `fetch` entries their own tags and the page's, so `revalidateTag` and `revalidatePath` apply to them through the same manifest. Keys are hashed by default, since they hold the whole pathname.
 
 Only routes that are static get stored: a render that reads `cookies()`, `headers()`, `connection()` or uncached data stores an empty shell instead. `export const ensureStatic = 'navigation'` turns those into build errors.
 
