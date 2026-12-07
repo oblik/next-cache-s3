@@ -1,6 +1,6 @@
 {
   "name": "next-cache-s3",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Next.js `use cache` handler backed by S3",
   "keywords": [
     "next",
