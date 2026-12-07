@@ -44,8 +44,6 @@ export interface CreateHandlerOptions {
   sticky?: boolean
   /** Brotli-compresses entries in storage. */
   compress?: boolean
-  /** Stores Buffers as base64 instead of number arrays in JSON. */
-  base64?: boolean
   /**
    * Stores entries under paths that show their source file and arguments
    * rather than a hash. Arguments end up in object names. Changes storage
@@ -53,8 +51,9 @@ export interface CreateHandlerOptions {
    */
   readableKeys?: boolean
   /**
-   * Stores entries as indented JSON with the key and the RSC rows parsed, for
-   * inspecting them. Pointless with `compress`; supersedes `base64`.
+   * Stores entries as indented JSON with the key and the RSC rows parsed, so
+   * they can be inspected while debugging locally. It doubles their size, and
+   * only works without `compress`, which would make them unreadable as text.
    */
   readableData?: boolean
   /**
@@ -84,7 +83,6 @@ export function createHandler(options: CreateHandlerOptions): Handler {
     lruSize,
     sticky: options.sticky ?? false,
     compress: options.compress ?? false,
-    base64: options.base64 ?? false,
     readableKeys: options.readableKeys ?? false,
     readableData: options.readableData ?? false,
     persist,

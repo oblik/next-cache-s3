@@ -32,7 +32,6 @@ export interface HandlerOptions {
   lruSize: number
   sticky: boolean
   compress: boolean
-  base64: boolean
   readableKeys: boolean
   readableData: boolean
   persist: boolean

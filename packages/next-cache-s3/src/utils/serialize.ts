@@ -7,20 +7,15 @@ import {
 
 export interface SerializeOptions {
   compress: boolean
-  base64: boolean
   readableData: boolean
 }
 
 /** Turns an entry holding Buffers into a storage object body. */
 export async function serialize(
   data: object,
-  { compress, base64, readableData }: SerializeOptions
+  { compress, readableData }: SerializeOptions
 ): Promise<Buffer> {
-  const replacer = readableData
-    ? replaceBuffersReadable
-    : base64
-      ? replaceBuffers
-      : undefined
+  const replacer = readableData ? replaceBuffersReadable : replaceBuffers
   const json = JSON.stringify(data, replacer, readableData ? 2 : undefined)
   return compress ? encode(json) : Buffer.from(json, 'utf-8')
 }

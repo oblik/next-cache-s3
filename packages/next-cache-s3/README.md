@@ -61,9 +61,8 @@ Handlers sharing a storage instance also share one tags manifest in memory, so c
 | `persist` | `true` | `false` keeps entries in the LRU only. See [Memory-only handlers](#memory-only-handlers). |
 | `recheck` | `true` | Reads an entry from storage when its LRU copy is no longer valid, before rendering it again, since another instance may have stored a fresh one. |
 | `compress` | `false` | Brotli-compresses entries in storage. |
-| `base64` | `false` | Stores Buffers as base64 instead of number arrays. |
 | `readableKeys` | `false` | Paths show the source file and arguments instead of a hash. Arguments end up in object names, e.g. in bucket listings and access logs. |
-| `readableData` | `false` | For inspecting entries locally: indented JSON with the key and the RSC rows parsed. Pointless with `compress`. |
+| `readableData` | `false` | Stores entries as indented JSON with the key and the RSC rows parsed, so they can be inspected while debugging locally. It doubles their size, and only works without `compress`, which would make them unreadable as text. |
 | `tags` | see below | Tags manifest timings, applied by the first handler created for a storage instance. |
 | `sticky` | `false` | Experimental. Keeps entries across builds, but keys still differ between machines. |
 

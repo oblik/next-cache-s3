@@ -92,9 +92,8 @@ afterEach(() => {
 
 // Binary bytes catch an encoding that only works for text.
 it.each([
-  { compress: false, base64: false },
-  { compress: true, base64: false },
-  { compress: false, base64: true },
+  { compress: false },
+  { compress: true },
   { readableKeys: true, readableData: true },
 ])(
   'reads back what another instance wrote, until expire, with %o',
@@ -116,6 +115,18 @@ it.each([
     expect(await other.get('key')).toBeUndefined()
   }
 )
+
+it('stores UTF-8 Buffers as text', async () => {
+  const { storage, handler } = setup()
+  const value = '0:{"title":"Привет"}\n'
+  await handler.set('key', cacheEntry({ value }))
+
+  const [body] = storage.data.values()
+  expect(JSON.parse(body!.toString()).value.data).toBe(value)
+  expect(await read(otherInstance(storage))).toMatchObject({
+    value,
+  })
+})
 
 it('stores RSC rows as parsed JSON with readableData, losslessly', async () => {
   const { storage, handler } = setup({ readableData: true })

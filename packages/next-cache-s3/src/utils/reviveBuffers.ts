@@ -1,11 +1,16 @@
+import { isUtf8 } from 'node:buffer'
+
 /**
- * `JSON.stringify` replacer that emits Buffers as base64 instead of Node's
+ * `JSON.stringify` replacer that emits Buffers as text when they're valid
+ * UTF-8, like most RSC payloads, and as base64 otherwise, instead of Node's
  * default number array (`{ type: 'Buffer', data: [12, 34, ...] }`, roughly
- * 3.5 chars per byte). `Buffer#toJSON` runs *before* the replacer, so `value`
- * is already that plain object; the holder (`this[key]`) still has the
- * original Buffer, which is what's checked here.
+ * 3.5 chars per byte). Text, unlike base64, lets Brotli find what repeats
+ * across Buffers, such as a route's RSC payload and its segments.
+ * `Buffer#toJSON` runs *before* the replacer, so `value` is already that plain
+ * object; the holder (`this[key]`) still has the original Buffer, which is
+ * what's checked here.
  *
- * Reversed by {@link reviveBuffers}, which accepts both forms.
+ * Reversed by {@link reviveBuffers}, which accepts every form.
  */
 export function replaceBuffers(
   this: Record<string, unknown>,
@@ -14,7 +19,9 @@ export function replaceBuffers(
 ): unknown {
   const original = this[key]
   if (Buffer.isBuffer(original)) {
-    return { type: 'Buffer', data: original.toString('base64') }
+    return isUtf8(original)
+      ? { type: 'Buffer', encoding: 'utf8', data: original.toString('utf8') }
+      : { type: 'Buffer', data: original.toString('base64') }
   }
   return value
 }
@@ -30,9 +37,9 @@ export function replaceBuffersReadable(
 ): unknown {
   const original = this[key]
   if (Buffer.isBuffer(original)) {
-    const text = original.toString('utf8')
-    if (Buffer.from(text, 'utf8').equals(original)) {
-      return { type: 'Buffer', encoding: 'rows', data: toRows(text) }
+    if (isUtf8(original)) {
+      const rows = toRows(original.toString('utf8'))
+      return { type: 'Buffer', encoding: 'rows', data: rows }
     }
   }
   return replaceBuffers.call(this, key, value)
@@ -40,9 +47,8 @@ export function replaceBuffersReadable(
 
 /**
  * Turns `JSON.parse`d Buffer placeholders back into Buffers, in place. Handles
- * both the base64 string form written by {@link replaceBuffers} and Node's
- * default number array form, so entries written with either setting of
- * `base64` stay readable.
+ * every form the replacers write and Node's default number array, so entries
+ * written with any setting stay readable.
  */
 export function reviveBuffers<T>(obj: T): T {
   if (!obj || typeof obj !== 'object') return obj

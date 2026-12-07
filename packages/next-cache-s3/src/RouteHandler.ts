@@ -215,8 +215,7 @@ export class RouteHandler {
                 }
               : value,
         },
-        // Route entries are mostly Buffers.
-        { ...this.options, base64: true }
+        this.options
       )
 
       this.lruCache?.set(filename, { entry, size: body.byteLength })

@@ -29,7 +29,7 @@ export default createHandler({ name: 'default', storage })
 - Sticky handlers (for caching across builds)
 - Optimizations:
   - Brotli compression
-  - base64 encoding
+  - Buffers stored as text or base64
 
 ## Roadmap
 
