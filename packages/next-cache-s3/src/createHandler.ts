@@ -33,11 +33,6 @@ export interface CreateHandlerOptions {
    */
   persist?: boolean
   /**
-   * Reads an entry from storage when its LRU copy is no longer valid, since
-   * another instance may have stored a fresh one in the meantime.
-   */
-  recheck?: boolean
-  /**
    * Keeps entries across builds by leaving the build ID out of storage keys.
    * @experimental Keys still differ between build machines.
    */
@@ -86,7 +81,6 @@ export function createHandler(options: CreateHandlerOptions): Handler {
     readableKeys: options.readableKeys ?? false,
     readableData: options.readableData ?? false,
     persist,
-    recheck: options.recheck ?? true,
   })
 }
 

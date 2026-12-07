@@ -35,7 +35,6 @@ export interface HandlerOptions {
   readableKeys: boolean
   readableData: boolean
   persist: boolean
-  recheck: boolean
 }
 
 export class Handler implements CacheHandler {
@@ -93,10 +92,10 @@ export class Handler implements CacheHandler {
       const cached = this.lruCache?.get(filename)
       if (cached) {
         const entry = this.validEntry(filename, unbuffer(cached))
-        // Another instance has likely stored a fresh copy since the
-        // revalidation that invalidated this one, and a storage read is far
-        // cheaper than a render.
-        if (entry || !this.options.recheck) return entry
+        if (entry) return entry
+        // Falls through to storage rather than missing: another instance has
+        // likely stored a fresh copy since the revalidation that invalidated
+        // this one, and a storage read is far cheaper than a render.
       }
 
       if (!this.options.persist) return undefined

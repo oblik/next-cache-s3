@@ -59,7 +59,6 @@ Handlers sharing a storage instance also share one tags manifest in memory, so c
 | `buildId` | from Next | Only a workaround, in case a Next release breaks reading it. |
 | `lruSize` | 50 MB | In-memory LRU size in bytes. `0` disables it. |
 | `persist` | `true` | `false` keeps entries in the LRU only. See [Memory-only handlers](#memory-only-handlers). |
-| `recheck` | `true` | Reads an entry from storage when its LRU copy is no longer valid, before rendering it again, since another instance may have stored a fresh one. |
 | `compress` | `false` | Brotli-compresses entries in storage. |
 | `readableKeys` | `false` | Paths show the source file and arguments instead of a hash. Arguments end up in object names, e.g. in bucket listings and access logs. |
 | `readableData` | `false` | Stores entries as indented JSON with the key and the RSC rows parsed, so they can be inspected while debugging locally. It doubles their size, and only works without `compress`, which would make them unreadable as text. |
