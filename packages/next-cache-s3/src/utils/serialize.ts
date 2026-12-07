@@ -6,25 +6,27 @@ import {
 } from './reviveBuffers.js'
 
 export interface SerializeOptions {
-  compress: boolean
   readableData: boolean
 }
 
-/** Turns an entry holding Buffers into a storage object body. */
+/**
+ * Turns an entry holding Buffers into a storage object body, Brotli-compressed
+ * unless it's meant to be readable.
+ */
 export async function serialize(
   data: object,
-  { compress, readableData }: SerializeOptions
+  { readableData }: SerializeOptions
 ): Promise<Buffer> {
   const replacer = readableData ? replaceBuffersReadable : replaceBuffers
   const json = JSON.stringify(data, replacer, readableData ? 2 : undefined)
-  return compress ? encode(json) : Buffer.from(json, 'utf-8')
+  return readableData ? Buffer.from(json, 'utf-8') : encode(json)
 }
 
 /** Reverses {@link serialize}. */
 export async function deserialize<T>(
   body: Buffer,
-  { compress }: Pick<SerializeOptions, 'compress'>
+  { readableData }: SerializeOptions
 ): Promise<T> {
-  const json = compress ? await decode(body) : body.toString('utf-8')
+  const json = readableData ? body.toString('utf-8') : await decode(body)
   return reviveBuffers(JSON.parse(json)) as T
 }

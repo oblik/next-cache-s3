@@ -35,13 +35,6 @@ export interface BaseHandlerOptions {
    */
   memorySize?: number
   /**
-   * Brotli-compresses entries in storage. Trades CPU on every storage read and
-   * write for smaller objects, which helps with large pages and slow or
-   * metered storage. Memory hits aren't affected.
-   * @default false
-   */
-  compress?: boolean
-  /**
    * Stores entries under readable paths instead of hashes: the function's
    * source file and arguments for `use cache` entries, the pathname or URL
    * for route and `fetch` entries. Handy for browsing a bucket while
@@ -52,8 +45,8 @@ export interface BaseHandlerOptions {
   readableKeys?: boolean
   /**
    * Stores entries as indented JSON with the RSC rows parsed, so they can be
-   * read while debugging locally, e.g. with `FsStorage`. Doubles their size,
-   * and is pointless with `compress`, which makes them unreadable anyway.
+   * read while debugging locally, e.g. with `FsStorage`. Entries are otherwise
+   * Brotli-compressed, so this makes them several times larger.
    * @default false
    */
   readableData?: boolean
@@ -111,7 +104,6 @@ export function createHandler(options: CreateHandlerOptions): Handler {
     buildId: options.buildId,
     memorySize,
     sticky: options.sticky ?? false,
-    compress: options.compress ?? false,
     readableKeys: options.readableKeys ?? false,
     readableData: options.readableData ?? false,
     memoryOnly,
@@ -134,7 +126,6 @@ export function createRouteHandler(options: CreateRouteHandlerOptions) {
     {
       buildId: options.buildId,
       memorySize: options.memorySize ?? DEFAULT_MEMORY_SIZE,
-      compress: options.compress ?? false,
       readableKeys: options.readableKeys ?? false,
       readableData: options.readableData ?? false,
     }

@@ -31,7 +31,6 @@ export interface HandlerOptions {
   buildId?: string
   memorySize: number
   sticky: boolean
-  compress: boolean
   readableKeys: boolean
   readableData: boolean
   memoryOnly: boolean
@@ -278,7 +277,7 @@ export class Handler implements CacheHandler {
 
     // Under a prefix per build, so a lifecycle rule can expire old builds.
     if (!this.options.sticky) filename = `build/${buildId}/${filename}`
-    if (this.options.compress) filename += '.br'
+    if (!this.options.readableData) filename += '.br'
 
     return filename
   }

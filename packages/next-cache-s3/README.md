@@ -59,9 +59,8 @@ Handlers sharing a storage instance also share one tags manifest in memory, so c
 | `buildId` | from Next | Only a workaround, in case a Next release breaks reading it. |
 | `memorySize` | 50 MB | Size in bytes of the in-memory LRU in front of storage, per instance. Its hits are still checked against the shared tags. `0` disables it. |
 | `memoryOnly` | `false` | Keeps entries in memory only, for cheap loaders. See [Memory-only handlers](#memory-only-handlers). |
-| `compress` | `false` | Brotli-compresses entries in storage, trading CPU on storage reads and writes for smaller objects. |
 | `readableKeys` | `false` | Paths show the source file and arguments (or, in the route cache, the pathname or URL) instead of a hash, for browsing storage while debugging. Arguments end up in object names, e.g. in bucket listings and access logs. |
-| `readableData` | `false` | Stores entries as indented JSON with the key and the RSC rows parsed, so they can be read while debugging locally. Doubles their size, and is pointless with `compress`. |
+| `readableData` | `false` | Stores entries as indented JSON with the key and the RSC rows parsed, so they can be read while debugging locally. Entries are otherwise Brotli-compressed, so this makes them several times larger. |
 | `tags` | see below | Tags manifest timings, applied by the first handler created for a storage instance. |
 | `sticky` | `false` | Experimental. Keeps entries across deploys for a warm start, but keys still differ between build machines. |
 

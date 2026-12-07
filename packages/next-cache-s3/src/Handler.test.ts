@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createHandler, type CreateHandlerOptions } from './createHandler.js'
 import type { Handler } from './Handler.js'
 import { MemoryStorage } from './testing/MemoryStorage.js'
+import { decode } from './utils/compress.js'
 import { streamFromBuffer, streamToBuffer } from './utils/streams.js'
 
 const SECOND = 1000
@@ -91,11 +92,7 @@ afterEach(() => {
 })
 
 // Binary bytes catch an encoding that only works for text.
-it.each([
-  { compress: false },
-  { compress: true },
-  { readableKeys: true, readableData: true },
-])(
+it.each([{}, { readableKeys: true, readableData: true }])(
   'reads back what another instance wrote, until expire, with %o',
   async (options) => {
     const { storage, handler } = setup(options)
@@ -122,7 +119,7 @@ it('stores UTF-8 Buffers as text', async () => {
   await handler.set('key', cacheEntry({ value }))
 
   const [body] = storage.data.values()
-  expect(JSON.parse(body!.toString()).value.data).toBe(value)
+  expect(JSON.parse(await decode(body!)).value.data).toBe(value)
   expect(await read(otherInstance(storage))).toMatchObject({
     value,
   })

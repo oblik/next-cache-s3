@@ -43,7 +43,6 @@ interface RouteEntry {
 export interface RouteHandlerOptions {
   buildId?: string
   memorySize: number
-  compress: boolean
   readableKeys: boolean
   readableData: boolean
 }
@@ -248,7 +247,7 @@ export class RouteHandler {
       ? readableRouteKey(cacheKey, fetchUrl)
       : createHash('md5').update(cacheKey).digest('hex')
     let filename = `build/${buildId}/route-cache/${id}.json`
-    if (this.options.compress) filename += '.br'
+    if (!this.options.readableData) filename += '.br'
     return filename
   }
 }

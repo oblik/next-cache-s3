@@ -51,7 +51,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it.each([{ compress: false }, { compress: true }, { readableData: true }])(
+it.each([{}, { readableData: true }])(
   'reads back a page another instance wrote, with %o',
   async (options) => {
     const data = new Map<string, Buffer>()
