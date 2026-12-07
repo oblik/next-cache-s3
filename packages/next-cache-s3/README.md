@@ -99,7 +99,11 @@ Then add it to `cacheHandlers` as `memory` and use it with `'use cache: memory'`
 
 ### Sticky handlers
 
-With `sticky: true`, entries outlive the build that rendered them, so a deploy starts with a warm cache. It relies on Next's `experimental.durableUseCacheEntries` (Next 16.5+, on by default for Turbopack builds), which keys each entry by a hash of the function's code and what it imports, the Next version and the env vars it reads, rather than by build. A new build reuses an entry only if it would render the same one. Entries Next still keys by build, e.g. with webpack or in `next dev`, stay per build, and a warning says so.
+With `sticky: true`, entries outlive the build that rendered them, so a deploy starts with a warm cache. It relies on Next's `experimental.durableUseCacheEntries` (Next 16.5+, on by default for Turbopack builds), which keys each entry by a hash of the function's code and what it imports, the Next version and the env vars it reads, rather than by build. A new build reuses an entry only if it would render the same one. Entries Next still keys by build stay per build. Caveats:
+
+- With webpack, in `next dev` or with the flag off, nothing is sticky, and a warning says so.
+- If anything the function's file imports, even indirectly, reads `process.env` dynamically (e.g. `process.env[name]`), Next keys that function by build, silently. Many SDKs do. Build with `TURBOPACK_PRINT_USE_CACHE_SUBTREE=1` to list such modules, and keep sticky loaders in files that don't import them.
+- Changes to the code it imports or to the env vars it reads, and Next upgrades, make new keys, so a deploy that touches a shared module starts those entries cold.
 
 Function IDs in those keys are salted with Next's encryption key, which is random per build unless `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` is set. Set it to the same value for every build, or no entry is ever reused.
 
