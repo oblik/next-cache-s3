@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-// The one runtime import from Next's internals, since nothing public exposes
-// the build ID during `next build`. The e2e tests catch a release moving it.
+// From Next's internals, since nothing public exposes the build ID during
+// `next build`. The e2e tests catch a release moving it.
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports
 import { workAsyncStorage } from 'next/dist/server/app-render/work-async-storage.external.js'
 

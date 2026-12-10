@@ -3,6 +3,9 @@ import type {
   CacheHandler,
   Timestamp,
 } from 'next/dist/server/lib/cache-handlers/types.js'
+// Next's own LRU, as its built-in handlers use. Tests catch a release changing it.
+// eslint-disable-next-line @typescript-eslint/no-restricted-imports
+import { LRUCache } from 'next/dist/server/lib/lru-cache.js'
 import { createHash } from 'node:crypto'
 import {
   tagsState,
@@ -12,7 +15,6 @@ import {
 import type { HandlerStorage } from './types.js'
 import { currentBuildId, isDurableKey } from './utils/buildId.js'
 import { createLogger, type Logger } from './utils/debug.js'
-import { LRUCache } from './utils/LRUCache.js'
 import { readableKey } from './utils/readableKey.js'
 import { deserialize, serialize } from './utils/serialize.js'
 import { streamFromBuffer, streamToBuffer } from './utils/streams.js'
