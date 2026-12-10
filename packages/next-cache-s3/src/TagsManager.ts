@@ -227,7 +227,10 @@ export class TagsManager {
       const manifest = this.build(stored?.manifest)
 
       this.log?.('writing manifest')
-      const body = Buffer.from(JSON.stringify(manifest), 'utf-8')
+      const body = Buffer.from(
+        JSON.stringify(manifest, null, this.storage.readable ? 2 : undefined),
+        'utf-8'
+      )
       const result = await this.storage.put(
         MANIFEST_KEY,
         body,
@@ -300,6 +303,9 @@ function applyUpdate(manifest: TagsManifest, update: TagsUpdate) {
       newEntry.expiresAt = update.at
     }
 
+    // Re-adding moves the tag to the end, keeping the manifest in revalidation
+    // order for whoever reads it.
+    delete manifest[tag]
     manifest[tag] = newEntry
   }
 }

@@ -36,7 +36,8 @@ export interface StorageOptions {
    * Stores entries readably, for browsing storage while debugging: under
    * paths that show their `use cache` function's source file and arguments,
    * or their route's pathname or fetch's URL, instead of a hash, as indented
-   * JSON with the RSC rows parsed instead of Brotli-compressed. Entries get
+   * JSON with the RSC rows parsed instead of Brotli-compressed. The tags
+   * manifest gets indented too, in revalidation order. Entries get
    * several times larger, and arguments end up in object names, e.g. in bucket
    * listings and access logs. Changes storage keys, so all instances must
    * agree on it.

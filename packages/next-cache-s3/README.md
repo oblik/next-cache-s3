@@ -78,7 +78,7 @@ Handlers sharing a storage instance also share one tags manifest in memory, so c
 
 `new FsStorage({ dir, readable?, readDelay?, writeDelay? })` stores entries in a directory with the same semantics, for local use.
 
-With `readable: true`, either storage keeps entries readable, for browsing them while debugging, e.g. in a local production build. Paths show the `use cache` function's source file and arguments, or the route's pathname or fetch's URL, instead of a hash, and entries are indented JSON with the key and the RSC rows parsed instead of Brotli-compressed. Entries get several times larger and arguments end up in object names, e.g. in bucket listings and access logs, so it's meant for `FsStorage`:
+With `readable: true`, either storage keeps entries readable, for browsing them while debugging, e.g. in a local production build. Paths show the `use cache` function's source file and arguments, or the route's pathname or fetch's URL, instead of a hash, and entries are indented JSON with the key and the RSC rows parsed instead of Brotli-compressed. The tags manifest is indented too, in revalidation order. Entries get several times larger and arguments end up in object names, e.g. in bucket listings and access logs, so it's meant for `FsStorage`:
 
 ```js
 new FsStorage({ dir: '.next/cache/handler', readable: true })
