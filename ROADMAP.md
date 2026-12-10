@@ -1,7 +1,0 @@
-# Roadmap
-
-`0.1.0` runs in production on a multi-instance Next.js 16 site. The goal is `1.0` once the API has held up there without changes for a while. Each item is done when `pnpm check` passes and it follows the goals and testing policy in [CLAUDE.md](CLAUDE.md).
-
-## Next
-
-- **CI.** GitHub Actions running `pnpm check` on every push and PR, and `pnpm check:e2e` on `main`.

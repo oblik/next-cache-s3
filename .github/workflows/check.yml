@@ -1,11 +1,13 @@
-# Runs the checks against the latest Next release, mainly for the e2e tests,
-# which guard what the handler relies on beyond Next's public API and any
-# release can break (see the top of `examples/basic/e2e/cache.test.ts`).
+# On a schedule, runs against the latest Next release, mainly for the e2e
+# tests, which guard what the handler relies on beyond Next's public API and
+# any release can break (see the top of `examples/basic/e2e/cache.test.ts`).
 # Nothing is committed: a failed run is the notification, which GitHub emails
 # to whoever last changed the schedule.
-name: Next latest
+name: Check
 
 on:
+  push:
+  pull_request:
   schedule:
     - cron: '0 6 * * *'
   workflow_dispatch:
@@ -23,8 +25,8 @@ jobs:
           node-version: lts/*
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # Everywhere, since the library resolves `next` from its own dev
-      # dependency here, unlike in apps, where it's a peer.
-      - run: pnpm update --recursive next@latest
+      - if: github.event_name == 'schedule'
+        run: pnpm update --recursive next@latest
       - run: pnpm check
-      - run: pnpm check:e2e
+      - if: github.ref == 'refs/heads/main' || github.event_name == 'schedule'
+        run: pnpm check:e2e

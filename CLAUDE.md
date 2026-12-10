@@ -4,8 +4,6 @@ A [`cacheHandlers`](https://nextjs.org/docs/app/api-reference/config/next-config
 
 This repo is developed entirely by agents, so what you write here will be read and maintained by other agents. Write for a capable reader: they don't need obvious things spelled out, guarded against or tested.
 
-What's left to build, in order, is in [ROADMAP.md](ROADMAP.md). Check it before starting work and update it when the plan changes. It reflects only the current state: remove an item once it's done instead of marking it, since commits show what's done. Items are referenced by their bold name, not by number.
-
 ## Goals
 
 Every change should serve these.

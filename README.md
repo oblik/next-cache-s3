@@ -44,5 +44,3 @@ The library is in [`packages/next-cache-s3`](packages/next-cache-s3) and a demo 
 4. Play around at http://localhost:3000
 
 Next doesn't compile cache handlers, so the library is pre-built on install and before `pnpm build`. Rebuild it with `pnpm build:lib` after changing it.
-
-What's next is in [ROADMAP.md](ROADMAP.md).
