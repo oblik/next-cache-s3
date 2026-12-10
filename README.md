@@ -1,6 +1,6 @@
 # next-cache-s3
 
-[![Next latest](https://github.com/oblik/next-cache-s3/actions/workflows/next-latest.yml/badge.svg)](https://github.com/oblik/next-cache-s3/actions/workflows/next-latest.yml)
+[![Next latest](https://img.shields.io/github/actions/workflow/status/oblik/next-cache-s3/check.yml?event=schedule&label=Next%20latest)](https://github.com/oblik/next-cache-s3/actions/workflows/check.yml?query=event%3Aschedule)
 
 A shared S3 cache for Next.js 16 [`use cache`](https://nextjs.org/docs/app/api-reference/directives/use-cache) and [Cache Components](https://nextjs.org/docs/app/api-reference/config/next-config-js/cacheComponents), built for apps that run several server instances.
 
@@ -16,7 +16,7 @@ A shared S3 cache for Next.js 16 [`use cache`](https://nextjs.org/docs/app/api-r
 
 ## Checked daily against the latest Next
 
-The handler relies on a few things outside Next's public API, like the shape of its cache keys and the experimental durable keys behind sticky handlers. [A GitHub Action](.github/workflows/next-latest.yml) installs the latest Next every day and runs the end-to-end tests against a real `next build` and `next start`, so a release that breaks the handler shows up within a day.
+The handler relies on a few things outside Next's public API, like the shape of its cache keys and the experimental durable keys behind sticky handlers. [A GitHub Action](.github/workflows/check.yml) installs the latest Next every day and runs the end-to-end tests against a real `next build` and `next start`, so a release that breaks the handler shows up within a day.
 
 ## Usage
 
