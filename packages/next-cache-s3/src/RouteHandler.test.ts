@@ -106,7 +106,7 @@ it('keeps what it holds in memory within `memorySize`', async () => {
   expect(grew).toBeLessThan(memorySize * 1.2)
   // Otherwise the LRU isn't filling up and the line above proves nothing.
   expect(grew).toBeGreaterThan(memorySize * 0.8)
-})
+}, 30_000) // Compressing 300 MB takes a few seconds.
 
 it("follows another instance's revalidateTag: stale, then expired", async () => {
   const data = new Map<string, Buffer>()
