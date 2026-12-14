@@ -19,6 +19,7 @@ import {
 import type { HandlerStorage } from './types.js'
 import { currentBuildId } from './utils/buildId.js'
 import { createLogger, type Logger } from './utils/debug.js'
+import { memorySizeOf } from './utils/memorySize.js'
 import { readableRouteKey } from './utils/readableKey.js'
 import { deserialize, serialize } from './utils/serialize.js'
 
@@ -61,7 +62,7 @@ const NEXT_CACHE_TAGS_HEADER = 'x-next-cache-tags'
 export class RouteHandler {
   log: Logger
 
-  lruCache?: LRUCache<{ entry: RouteEntry; size: number }>
+  lruCache?: LRUCache<RouteEntry>
 
   /** Set from the first context Next creates a handler with. */
   serverDistDir?: string
@@ -81,7 +82,9 @@ export class RouteHandler {
     if (options.memorySize) {
       this.lruCache = new LRUCache(
         options.memorySize,
-        (v, key) => v.size + key.length,
+        // Not the stored object's size: that one is compressed, and a page
+        // takes over 20 times as much memory.
+        (entry, key) => memorySizeOf(entry) + key.length,
         this.log ? (k: string) => this.log?.(`LRU: ${k} evicted`) : undefined
       )
     }
@@ -114,7 +117,7 @@ export class RouteHandler {
       }
 
       const cached = this.lruCache?.get(filename)
-      const valid = cached && this.validEntry(filename, cached.entry, ctx)
+      const valid = cached && this.validEntry(filename, cached, ctx)
       // Another instance has likely stored a fresh copy since the revalidation
       // that invalidated this one.
       if (valid) return valid
@@ -182,7 +185,7 @@ export class RouteHandler {
       value.segmentData = new Map(Object.entries(value.segmentData))
     }
 
-    this.lruCache?.set(filename, { entry, size: object.body.byteLength })
+    this.lruCache?.set(filename, entry)
     return entry
   }
 
@@ -220,7 +223,7 @@ export class RouteHandler {
         !!this.storage.readable
       )
 
-      this.lruCache?.set(filename, { entry, size: body.byteLength })
+      this.lruCache?.set(filename, entry)
       await this.storage.put(filename, body)
     } catch (error) {
       // A failed write only costs a render later.

@@ -1,4 +1,6 @@
 import type { IncrementalCacheValue } from 'next/dist/server/response-cache/types.js'
+import v8 from 'node:v8'
+import vm from 'node:vm'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   createRouteHandler,
@@ -67,6 +69,44 @@ it.each([{}, { readable: true }])(
     })
   }
 )
+
+// Measures the process rather than the LRU's own count, which is what was
+// wrong: entries were once counted by their compressed size, a twentieth of
+// what they hold, so `memorySize` bounded nothing.
+it('keeps what it holds in memory within `memorySize`', async () => {
+  vi.useRealTimers()
+  v8.setFlagsFromString('--expose-gc')
+  const gc = vm.runInNewContext('gc') as () => void
+  const held = async () => {
+    // Freed Buffers only leave `external` a moment after the collection.
+    gc()
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    gc()
+    const { heapUsed, external } = process.memoryUsage()
+    return heapUsed + external
+  }
+
+  const MB = 1024 * 1024
+  const memorySize = 64 * MB
+  const handler = instance(new Map(), { memorySize })
+  const before = await held()
+
+  // 300 MB of pages shaped like real ones, which compress to almost nothing.
+  for (let i = 0; i < 150; i++) {
+    const big = {
+      ...page,
+      html: '€' + 'a'.repeat(MB / 2),
+      rscData: Buffer.alloc(MB / 2),
+      segmentData: new Map([['/_tree', Buffer.alloc(MB / 2)]]),
+    } as unknown as IncrementalCacheValue
+    await handler.set(`/${i}`, big, {})
+  }
+
+  const grew = (await held()) - before
+  expect(grew).toBeLessThan(memorySize * 1.2)
+  // Otherwise the LRU isn't filling up and the line above proves nothing.
+  expect(grew).toBeGreaterThan(memorySize * 0.8)
+})
 
 it("follows another instance's revalidateTag: stale, then expired", async () => {
   const data = new Map<string, Buffer>()
